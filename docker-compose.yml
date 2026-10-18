@@ -1,0 +1,14 @@
+services:
+  whatsapp-bridge:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: whatsapp-server
+    restart: unless-stopped
+    environment:
+      - PORT=8080
+      - QR_MODE=http
+    ports:
+      - " 8080:8080\
+ volumes:
+ - ./store:/app/store

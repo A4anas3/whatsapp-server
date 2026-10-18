@@ -1,0 +1,22 @@
+# WhatsApp session & SQLite storage
+store/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+
+# Go
+bin/
+*.exe
+
+# OS & Logs
+.DS_Store
+Thumbs.db
+*.log
