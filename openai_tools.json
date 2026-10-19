@@ -2331,7 +2331,7 @@
     "type": "function",
     "function": {
       "name": "whatsapp_send_file",
-      "description": "Send a file such as a picture, raw audio, video or document via WhatsApp to the specified recipient. For group messages use the JID.\n    \n    Args:\n        recipient: The recipient - either a phone number with country code but no + or other symbols,\n                 or a JID (e.g., \"123456789@s.whatsapp.net\" or a group JID like \"123456789@g.us\")\n        media_path: The absolute path to the media file to send (image, video, document)\n    \n    Returns:\n        A dictionary containing success status and a status message",
+      "description": "Send a file such as a picture, raw audio, video or document with an optional text caption via WhatsApp.\n    \n    Args:\n        recipient: The recipient phone number or JID (e.g., '123456789@s.whatsapp.net' or group '123456789@g.us').\n        media_path: Absolute or relative path to the media file to send.\n        caption: Optional message caption text to accompany the image, video, or document.\n    \n    Returns:\n        A dictionary containing success status and a status message.",
       "parameters": {
         "properties": {
           "recipient": {
@@ -2340,6 +2340,11 @@
           },
           "media_path": {
             "title": "Media Path",
+            "type": "string"
+          },
+          "caption": {
+            "default": "",
+            "title": "Caption",
             "type": "string"
           }
         },

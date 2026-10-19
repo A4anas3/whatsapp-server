@@ -665,7 +665,7 @@ def send_message(recipient: str, message: str, typing_delay: Optional[float] = N
     except Exception as e:
         return False, f"Unexpected error: {str(e)}"
 
-def send_file(recipient: str, media_path: str) -> Tuple[bool, str]:
+def send_file(recipient: str, media_path: str, caption: str = "") -> Tuple[bool, str]:
     try:
         # Validate input
         if not recipient:
@@ -680,7 +680,8 @@ def send_file(recipient: str, media_path: str) -> Tuple[bool, str]:
         url = f"{WHATSAPP_API_BASE_URL}/send"
         payload = {
             "recipient": recipient,
-            "media_path": media_path
+            "media_path": media_path,
+            "message": caption
         }
         
         response = requests.post(url, json=payload)
@@ -1073,7 +1074,7 @@ def list_channels() -> Dict[str, Any]:
 def post_status(message: str, media_path: Optional[str] = None) -> Tuple[bool, str]:
     """Post an announcement or photo to WhatsApp Status (Stories)."""
     if media_path and os.path.isfile(media_path):
-        return send_file("status@broadcast", media_path)
+        return send_file("status@broadcast", media_path, caption=message)
     return send_message("status@broadcast", message, typing_delay=0)
 
 
@@ -1087,7 +1088,7 @@ def send_bulk_messages(targets: List[str], message: str, delay_seconds: float = 
             if not target_clean:
                 continue
             if media_path and os.path.isfile(media_path):
-                ok, msg = send_file(target_clean, media_path)
+                ok, msg = send_file(target_clean, media_path, caption=message)
             else:
                 ok, msg = send_message(target_clean, message, typing_delay=0)
             if ok:
