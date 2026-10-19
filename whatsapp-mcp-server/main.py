@@ -44,7 +44,7 @@ from whatsapp import (
 
 
 # =========================================================================
-# 1. MESSAGING & MEDIA TOOLS (Unified text, media, voice, bulk)
+# 1. MESSAGING & MEDIA DISPATCH
 # =========================================================================
 
 @mcp.tool()
@@ -56,16 +56,21 @@ def whatsapp_send_message(
     typing_delay: int = 0,
     delay_seconds: float = 2.0
 ) -> Dict[str, Any]:
-    """Unified WhatsApp messaging tool: send text, media files with captions, native voice notes, or bulk messages.
-    - recipient: Single phone number/JID (e.g. '1234567890' or '123...@g.us') OR list of recipients for bulk dispatch.
-    - media_path: Path to photo, video, PDF document, or audio.
-    - is_voice_note: Set True to send audio as a native WhatsApp voice note with waveform audio.
+    """Unified WhatsApp messaging tool: send text, media files with captions, native voice notes, status stories, or bulk broadcasts.
+    - recipient: Single phone number/JID (e.g. '1234567890' or '123...@g.us'), 'status' (to post to WhatsApp Stories), OR list of recipients for bulk sending.
+    - media_path: Path to photo, video, PDF document, or audio file.
+    - is_voice_note: Set True to send audio converted to a native WhatsApp voice note with waveform audio.
+    - typing_delay: Simulates live human typing before dispatch.
     """
+    target_str = str(recipient).strip()
+    if target_str.lower() in ["status", "story"]:
+        ok, msg = _wa_post_status(message, media_path)
+        return {"success": ok, "message": msg, "target": "status"}
+
     if isinstance(recipient, list) or (isinstance(recipient, str) and "," in recipient):
         targets = recipient if isinstance(recipient, list) else [t.strip() for t in recipient.split(",") if t.strip()]
         return _wa_send_bulk_messages(targets, message, delay_seconds, media_path)
 
-    target_str = str(recipient).strip()
     if is_voice_note and media_path:
         ok, msg = _wa_audio_voice_message(target_str, media_path)
         return {"success": ok, "message": msg}
@@ -76,6 +81,10 @@ def whatsapp_send_message(
     return {"success": ok, "message": msg}
 
 
+# =========================================================================
+# 2. MESSAGE MODIFICATIONS & MEDIA ACTIONS
+# =========================================================================
+
 @mcp.tool()
 def whatsapp_message_action(
     chat_jid: str,
@@ -84,8 +93,12 @@ def whatsapp_message_action(
     emoji: str = "👍",
     sender_jid: Optional[str] = None
 ) -> Dict[str, Any]:
-    """Perform action on existing messages:
-    action: 'delete' (revoke message for everyone), 'react' (react with emoji or '' to remove), 'mark_read' (mark message as read / blue ticks).
+    """Perform action on existing WhatsApp messages:
+    action:
+    - 'delete': Revoke/delete message for everyone in chat or group
+    - 'react': Add or clear emoji reaction (e.g. '👍', '🔥', '❤️', or '' to remove)
+    - 'mark_read': Mark message as read, triggering double blue ticks
+    - 'download': Download media attachment (photo, video, voice note, PDF) to local disk
     """
     if action == "delete":
         return _wa_delete_message(chat_jid, message_id, sender_jid)
@@ -93,37 +106,46 @@ def whatsapp_message_action(
         return _wa_react_to_message(chat_jid, message_id, emoji)
     elif action == "mark_read":
         return _wa_mark_as_read(chat_jid, message_id, sender_jid)
+    elif action == "download":
+        path = _wa_download_media(message_id, chat_jid)
+        return {
+            "success": bool(path),
+            "file_path": path,
+            "message_id": message_id,
+            "chat_jid": chat_jid
+        }
     else:
         return {"success": False, "error": f"Unknown action '{action}'"}
 
 
-@mcp.tool()
-def whatsapp_set_presence(chat_jid: str, is_typing: bool = True, is_recording: bool = False) -> Dict[str, Any]:
-    """Broadcast live presence status ('typing', 'recording', or 'paused') in a WhatsApp chat."""
-    return _wa_set_presence(chat_jid, is_typing, is_recording)
-
-
-@mcp.tool()
-def whatsapp_download_media(message_id: str, chat_jid: str) -> Dict[str, Any]:
-    """Download photo, video, voice note, or document attachment from a WhatsApp message to local disk."""
-    path = _wa_download_media(message_id, chat_jid)
-    return {
-        "success": bool(path),
-        "file_path": path,
-        "message_id": message_id,
-        "chat_jid": chat_jid
-    }
-
+# =========================================================================
+# 3. VOICE-TO-TEXT SPEECH RECOGNITION (GROQ WHISPER POOL)
+# =========================================================================
 
 @mcp.tool()
 def whatsapp_transcribe_voice(message_id: str, chat_jid: str) -> Dict[str, Any]:
-    """Transcribe a WhatsApp voice note into text using Groq Whisper (multi-key round-robin rotation and RPM tracking). Also returns downloaded audio file path."""
+    """Transcribe a WhatsApp voice note into text using Groq Whisper (multi-key round-robin rotation and RPM tracking).
+    - Works for all WhatsApp accounts without premium requirements.
+    - Guaranteed fallback: Downloads audio file locally and returns audio_file path even if API limits are hit.
+    """
     return _wa_transcribe_voice(message_id, chat_jid)
 
 
 # =========================================================================
-# 2. CHATS, HISTORY & CONTACT MANAGEMENT
+# 4. CONVERSATIONS & CHAT HISTORY
 # =========================================================================
+
+@mcp.tool()
+def whatsapp_list_chats(
+    query: Optional[str] = None,
+    limit: int = 20,
+    page: int = 0,
+    include_last_message: bool = True,
+    sort_by: str = "last_active"
+) -> List[Dict[str, Any]]:
+    """List recent WhatsApp conversations (groups and DMs) sorted by activity with unread message info."""
+    return _wa_list_chats(query=query, limit=limit, page=page, include_last_message=include_last_message, sort_by=sort_by)
+
 
 @mcp.tool()
 def whatsapp_list_messages(
@@ -135,39 +157,39 @@ def whatsapp_list_messages(
     after: Optional[str] = None,
     include_context: bool = True
 ) -> str:
-    """Retrieve WhatsApp messages matching criteria with media_type tags and optional context."""
+    """Retrieve and search WhatsApp messages matching criteria with media_type tags, date filters, and deep pagination."""
     return _wa_list_messages(
         after=after, before=before, chat_jid=chat_jid, query=query,
         limit=limit, page=page, include_context=include_context
     )
 
 
-@mcp.tool()
-def whatsapp_list_chats(
-    query: Optional[str] = None,
-    limit: int = 20,
-    page: int = 0,
-    include_last_message: bool = True,
-    sort_by: str = "last_active"
-) -> List[Dict[str, Any]]:
-    """List recent WhatsApp conversations (groups and DMs) sorted by activity."""
-    return _wa_list_chats(query=query, limit=limit, page=page, include_last_message=include_last_message, sort_by=sort_by)
-
+# =========================================================================
+# 5. CONTACTS & USER PRIVACY
+# =========================================================================
 
 @mcp.tool()
 def whatsapp_manage_contact(
     target: str,
     action: str = "get_info",
-    include_last_message: bool = True
+    include_last_message: bool = True,
+    is_typing: bool = True,
+    is_recording: bool = False
 ) -> Dict[str, Any]:
-    """Inspect contact/chat metadata, search contacts, or block/unblock users.
-    action: 'get_info' (full chat & last interaction metadata), 'search' (search contacts by name/phone), 'block', 'unblock'.
+    """Inspect contact/chat metadata, search contacts, block/unblock users, or broadcast presence.
+    action:
+    - 'get_info': Retrieve complete chat metadata and last interaction by phone number or JID
+    - 'search': Search contacts by name or international phone number
+    - 'block' / 'unblock': Block or unblock contact
+    - 'set_presence': Broadcast live 'typing' or 'recording audio' indicator in chat
     """
     target = target.strip()
     if action == "search":
         return {"success": True, "results": _wa_search_contacts(target)}
     elif action in ["block", "unblock"]:
         return _wa_block_contact(target, action)
+    elif action == "set_presence":
+        return _wa_set_presence(target, is_typing, is_recording)
     else:
         result: Dict[str, Any] = {"target": target}
         if target.endswith("@g.us"):
@@ -186,7 +208,7 @@ def whatsapp_manage_contact(
 
 
 # =========================================================================
-# 3. GROUP, COMMUNITY, NEWSLETTERS & SYSTEM STATUS
+# 6. GROUPS, COMMUNITIES & NEWSLETTERS
 # =========================================================================
 
 @mcp.tool()
@@ -202,9 +224,20 @@ def whatsapp_manage_group(
     message_id: Optional[str] = None,
     community_jid: Optional[str] = None
 ) -> Dict[str, Any]:
-    """Unified group and community administration tool.
-    action: 'create', 'get_info', 'get_invite_link', 'update_info' (name/topic/photo), 'add_members', 'remove_members', 'promote_admins', 'demote_admins', 'extract_contacts', 'ban_spammer', 'link_to_community'
+    """Unified group, community, and newsletter administration tool.
+    action:
+    - 'get_info': Inspect group metadata, description, and full participant roster (requires group_jid)
+    - 'create': Create a new WhatsApp group or community parent (requires name, participants)
+    - 'update_info': Update group name, topic, or profile avatar photo (requires group_jid)
+    - 'get_invite_link': Retrieve/reset public invite link (requires group_jid)
+    - 'add_members' / 'remove_members' / 'promote_admins' / 'demote_admins': Participant management
+    - 'extract_contacts': Extract all participant international phone numbers (+91...) and names
+    - 'ban_spammer': 1-click ban: deletes spam message, kicks spammer, and blocks user
+    - 'link_to_community': Link group into parent community
+    - 'list_channels': List all followed/owned WhatsApp Newsletters (Channels)
     """
+    if action == "list_channels":
+        return _wa_list_channels()
     if action == "create":
         if not name or not participants:
             return {"success": False, "error": "name and participants required to create group"}
@@ -246,20 +279,9 @@ def whatsapp_manage_group(
         return {"success": False, "error": f"Unknown action '{action}'"}
 
 
-@mcp.tool()
-def whatsapp_channels_and_status(
-    action: str = "list_channels",
-    message: Optional[str] = None,
-    media_path: Optional[str] = None
-) -> Dict[str, Any]:
-    """Manage WhatsApp Newsletters (Channels) or post to WhatsApp Status (Stories).
-    action: 'list_channels' (list followed/owned channels), 'post_status' (post announcement/photo to Status).
-    """
-    if action == "post_status":
-        ok, msg = _wa_post_status(message or "", media_path)
-        return {"success": ok, "message": msg}
-    return _wa_list_channels()
-
+# =========================================================================
+# 7. SYSTEM STATUS & CONNECTION HEALTH
+# =========================================================================
 
 @mcp.tool()
 def whatsapp_get_status(webhook_url: Optional[str] = None) -> Dict[str, Any]:

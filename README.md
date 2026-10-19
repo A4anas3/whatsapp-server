@@ -88,36 +88,17 @@ This namespace separation prevents LLM hallucination and accidental cross-postin
 4. **Entity Resolution**: Automatically converts `@username`, international phone numbers (`+91...`), user IDs (`12345678`), supergroup IDs (`-100xxxxxxxxxx`), and channel invite links into Telegram input entities.
 5. **Forum / Topics Support**: Community supergroup forum topics are fully supported via `topic_id`.
 
-### Available Telegram Tools (14 Consolidated Super-Tools)
+### Available Telegram Tools (8 Consolidated Super-Tools)
 
-#### 📨 Messaging & Actions
 | Tool | Parameters | Description |
 | :--- | :--- | :--- |
-| `telegram_send_message` | `target`, `text`, `file_path`, `reply_to_msg_id`, `topic_id`, `typing_delay`, `account` | Send message or file (photo, video, audio, PDF) with text as caption, replies, and forum topic routing. |
-| `telegram_message_action` | `chat_id`, `action`, `message_id`, `message_ids`, `text`, `reaction`, `to_chat`, `notify`, `unpin_all`, `max_id`, `revoke`, `account` | Multi-action tool: `'edit'` text, `'delete'` messages, `'react'` with emoji, `'pin'`/`'unpin'`, `'forward'`, `'mark_read'`. |
-| `telegram_set_typing` | `chat_id`, `action`, `account` | Broadcast live typing or media presence indicator (`'typing'`, `'photo'`, `'document'`, `'audio'`). |
-| `telegram_transcribe_voice` | `chat_id`, `message_id`, `account` | Transcribe voice notes/videos to text via Groq Whisper pool (round-robin multi-key, RPM tracker, local audio fallback). |
-
-#### 🔍 Dialogs, History & Media
-| Tool | Parameters | Description |
-| :--- | :--- | :--- |
+| `telegram_send_message` | `target`, `text`, `file_path`, `reply_to_msg_id`, `topic_id`, `typing_delay`, `buttons`, `account` | Send message or file (photo, video, audio, PDF) with text as caption, replies, bot interactive buttons, and forum topic routing. |
+| `telegram_message_action` | `chat_id`, `action`, `message_id`, `message_ids`, `text`, `reaction`, `to_chat`, `notify`, `unpin_all`, `max_id`, `revoke`, `output_dir`, `account` | Action on messages: `'edit'`, `'delete'`, `'react'` with emoji, `'pin'`, `'unpin'`, `'forward'`, `'mark_read'`, or `'download'` media attachment. |
+| `telegram_transcribe_voice` | `chat_id`, `message_id`, `account` | Transcribe voice notes/videos to text via Groq Whisper pool (round-robin multi-key, RPM tracker, local audio fallback). Works on free non-premium accounts. |
 | `telegram_list_dialogs` | `limit`, `filter_type`, `search_query`, `account` | List recent conversations (all, groups, channels, users, forums) with unread counts. |
-| `telegram_get_history` | `chat_id`, `limit`, `offset_id`, `account` | Fetch historical messages from any chat with backward pagination and media metadata. |
-| `telegram_search_messages`| `query`, `chat_id`, `limit`, `account` | Search for keyword within a chat or globally across dialogs. |
-| `telegram_download_media` | `chat_id`, `message_id`, `output_dir`, `account` | Download media (photo, voice note, video, PDF) to local disk. |
-
-#### 👥 Groups, Channels & Forums
-| Tool | Parameters | Description |
-| :--- | :--- | :--- |
-| `telegram_manage_chat` | `action`, `chat_id`, `title`, `topic`, `about`, `photo_path`, `is_channel`, `user_id`, `users`, `account` | Unified chat management: `'get_info'`, `'create'` group/channel, `'update'` title/topic/avatar, `'get_invite_link'`, `'join'`, `'leave'`, `'add_users'`, `'kick'`, `'ban'`, `'unban'`, `'promote'`, `'demote'`, `'ban_spammer'`. |
-| `telegram_forum_topic` | `chat_id`, `action`, `title`, `topic_id`, `closed`, `query`, `limit`, `icon_color`, `icon_emoji_id`, `account` | Manage forum topics: `'list'` threads, `'create'` new topic, `'edit'`/close/reopen topic thread. |
-| `telegram_create_poll` | `chat_id`, `question`, `options`, `is_quiz`, `correct_option_id`, `explanation`, `multiple_choice`, `topic_id`, `account` | Create native interactive Telegram polls and quizzes. |
-
-#### 👤 Profile, Bot & Moderation
-| Tool | Parameters | Description |
-| :--- | :--- | :--- |
-| `telegram_user_settings` | `user_id`, `action`, `query`, `mute_minutes`, `mute_forever`, `account` | Profile & privacy: `'get_profile'`, `'get_me'`, `'search_contacts'`, `'block'`, `'unblock'`, `'mute'`, `'unmute'`. |
-| `telegram_bot_post` | `chat_id`, `text`, `buttons`, `document_path`, `photo_url`, `pin` | Broadcast official announcements/PDFs/photos with inline URL/callback buttons and optional pin. |
+| `telegram_get_history` | `chat_id`, `query`, `limit`, `offset_id`, `account` | Fetch or search historical messages from any chat with backward pagination and media metadata. |
+| `telegram_manage_chat` | `action`, `chat_id`, `title`, `topic`, `about`, `photo_path`, `is_channel`, `user_id`, `users`, `topic_id`, `poll_question`, `poll_options`, `account` | Unified chat management: `'get_info'`, `'create'` group/channel, `'update'` title/topic/avatar, `'get_invite_link'`, `'join'`, `'leave'`, `'add_users'`, `'kick'`, `'ban'`, `'promote'`, `'ban_spammer'`, forum topics (`'create_topic'`, `'edit_topic'`, `'list_topics'`), and interactive polls (`'create_poll'`). |
+| `telegram_user_settings` | `user_id`, `action`, `query`, `mute_minutes`, `mute_forever`, `account` | User profile & privacy: `'get_profile'`, `'get_me'`, `'search_contacts'`, `'block'`, `'unblock'`, `'mute'`, `'unmute'`. |
 | `telegram_get_status` | `account` | Live health for user accounts, official Bot API, and Groq Whisper pool. |
 
 
@@ -143,29 +124,17 @@ This namespace separation prevents LLM hallucination and accidental cross-postin
 5. **Real-time Event Webhooks**:
    - The Go bridge dispatches instant HTTP webhooks for inbound messages (`incoming_message`), participant joins (`group_participant_join`), and leaves (`group_participant_leave`).
 
-### Available WhatsApp Tools (11 Consolidated Super-Tools)
+### Available WhatsApp Tools (8 Consolidated Super-Tools)
 
-#### 📨 Messaging & Actions
 | Tool | Parameters | Description |
 | :--- | :--- | :--- |
-| `whatsapp_send_message` | `recipient`, `message`, `media_path`, `is_voice_note`, `typing_delay`, `delay_seconds` | Unified messaging: send text, media files with captions, native voice notes (waveform), or bulk recipient lists. |
-| `whatsapp_message_action` | `chat_jid`, `action`, `message_id`, `emoji`, `sender_jid` | Multi-action tool: `'delete'` message for everyone, `'react'` with emoji, `'mark_read'` (blue ticks). |
-| `whatsapp_set_presence` | `chat_jid`, `is_typing`, `is_recording` | Broadcast live presence status (`'typing'`, `'recording'`, or `'paused'`). |
+| `whatsapp_send_message` | `recipient`, `message`, `media_path`, `is_voice_note`, `typing_delay`, `delay_seconds` | Unified messaging: send text, media files with captions, native voice notes (waveform), status stories (`recipient='status'`), or bulk recipient lists. |
+| `whatsapp_message_action` | `chat_jid`, `action`, `message_id`, `emoji`, `sender_jid` | Action on messages: `'delete'` message for everyone, `'react'` with emoji, `'mark_read'` (blue ticks), or `'download'` media attachment. |
 | `whatsapp_transcribe_voice` | `message_id`, `chat_jid` | Transcribe voice notes to text via Groq Whisper pool (round-robin multi-key, RPM tracker, local audio fallback). |
-| `whatsapp_download_media` | `message_id`, `chat_jid` | Download media attachment from a message to local disk. |
-
-#### 🔍 Chats, History & Contacts
-| Tool | Parameters | Description |
-| :--- | :--- | :--- |
 | `whatsapp_list_chats` | `query`, `limit`, `page`, `include_last_message`, `sort_by` | List recent conversations (groups and DMs) sorted by activity. |
 | `whatsapp_list_messages` | `chat_jid`, `query`, `limit`, `page`, `before`, `after`, `include_context` | Retrieve and search messages matching criteria with deep pagination and time filters. |
-| `whatsapp_manage_contact` | `target`, `action`, `include_last_message` | Inspect contact: `'get_info'` (chat & last interaction metadata), `'search'` (by name/phone), `'block'`, `'unblock'`. |
-
-#### 👥 Groups, Channels & Status
-| Tool | Parameters | Description |
-| :--- | :--- | :--- |
-| `whatsapp_manage_group` | `action`, `group_jid`, `name`, `topic`, `photo_path`, `participants`, `is_community`, `spammer_jid`, `message_id`, `community_jid` | Unified group/community management: `'create'`, `'get_info'`, `'get_invite_link'`, `'update_info'`, `'add_members'`, `'remove_members'`, `'promote_admins'`, `'demote_admins'`, `'extract_contacts'`, `'ban_spammer'`, `'link_to_community'`. |
-| `whatsapp_channels_and_status` | `action`, `message`, `media_path` | Manage Newsletters (`'list_channels'`) or post announcement/photo to Status stories (`'post_status'`). |
+| `whatsapp_manage_contact` | `target`, `action`, `include_last_message`, `is_typing`, `is_recording` | Contact management: `'get_info'` (chat & last interaction metadata), `'search'` (by name/phone), `'block'`, `'unblock'`, or `'set_presence'` (typing/recording). |
+| `whatsapp_manage_group` | `action`, `group_jid`, `name`, `topic`, `photo_path`, `participants`, `is_community`, `spammer_jid`, `message_id`, `community_jid` | Unified group/community/channel management: `'create'`, `'get_info'`, `'get_invite_link'`, `'update_info'`, `'add_members'`, `'remove_members'`, `'promote_admins'`, `'demote_admins'`, `'extract_contacts'`, `'ban_spammer'`, `'link_to_community'`, `'list_channels'`. |
 | `whatsapp_get_status` | `webhook_url` | Inspect bridge connection state, configure/view webhook URL, and Groq Whisper pool stats. |
 
 ---

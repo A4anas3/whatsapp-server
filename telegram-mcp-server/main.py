@@ -64,7 +64,7 @@ from tools.bot import (
 
 
 # =========================================================================
-# 1. MESSAGING TOOLS (Unified text + media)
+# 1. MESSAGING & MEDIA DISPATCH
 # =========================================================================
 
 @mcp.tool()
@@ -75,15 +75,27 @@ async def telegram_send_message(
     reply_to_msg_id: Optional[int] = None,
     topic_id: Optional[int] = None,
     typing_delay: Optional[float] = None,
+    buttons: Optional[List[Dict[str, str]]] = None,
     account: str = "default"
 ) -> Dict[str, Any]:
     """Send a message to a Telegram @username, phone number, chat ID, or forum topic.
-    If file_path is provided, sends the file (image, video, PDF, audio) with text as caption.
+    - If file_path is provided, sends the file (photo, video, PDF, audio) with text as caption.
+    - If buttons are provided or account='bot', broadcasts official interactive post via Bot API.
+    - Simulates typing presence automatically if typing_delay > 0.
     """
+    if buttons or account == "bot":
+        if file_path:
+            return await _bot_send_document(target, file_path, caption=text, topic_id=topic_id)
+        return await _bot_send_post(target, text, buttons=buttons)
+
     if file_path:
         return await _send_file(target, file_path, caption=text, topic_id=topic_id, account=account)
     return await _send_msg(target, text, reply_to_msg_id, topic_id, typing_delay, account)
 
+
+# =========================================================================
+# 2. MESSAGE MODIFICATIONS & MEDIA ACTIONS
+# =========================================================================
 
 @mcp.tool()
 async def telegram_message_action(
@@ -98,10 +110,19 @@ async def telegram_message_action(
     unpin_all: bool = False,
     max_id: Optional[int] = None,
     revoke: bool = True,
+    output_dir: Optional[str] = None,
     account: str = "default"
 ) -> Dict[str, Any]:
-    """Perform action on existing messages:
-    action: 'edit' (edit message text), 'delete' (revoke/delete messages), 'react' (add/clear emoji reaction), 'pin' (pin message), 'unpin' (unpin message or unpin_all), 'forward' (forward messages to to_chat), 'mark_read' (mark read up to max_id).
+    """Perform action on existing Telegram messages:
+    action:
+    - 'edit': Edit text of a previously sent message (requires message_id, text)
+    - 'delete': Delete/revoke messages for everyone (requires message_id or message_ids)
+    - 'react': Add/clear emoji reaction (e.g. '👍', '🔥', '❤️', or '' to clear)
+    - 'pin': Pin message in group/channel (requires message_id)
+    - 'unpin': Unpin message (set unpin_all=True to clear all pins)
+    - 'forward': Forward message(s) to to_chat (requires message_id or message_ids, to_chat)
+    - 'mark_read': Mark chat messages as read up to max_id
+    - 'download': Download media attachment (photo, video, voice note, PDF) to local disk (requires message_id)
     """
     if action == "edit":
         if message_id is None or text is None:
@@ -130,22 +151,33 @@ async def telegram_message_action(
         return await _forward_msg(chat_id, mids, to_chat, account)
     elif action == "mark_read":
         return await _mark_read(chat_id, max_id, account)
+    elif action == "download":
+        if message_id is None:
+            return {"success": False, "error": "message_id required for download"}
+        return await _download_media(chat_id, message_id, output_dir, account)
     else:
         return {"success": False, "error": f"Unknown action '{action}'"}
 
 
+# =========================================================================
+# 3. VOICE-TO-TEXT SPEECH RECOGNITION (GROQ WHISPER POOL)
+# =========================================================================
+
 @mcp.tool()
-async def telegram_set_typing(
+async def telegram_transcribe_voice(
     chat_id: str,
-    action: str = "typing",
+    message_id: int,
     account: str = "default"
 ) -> Dict[str, Any]:
-    """Broadcast live typing or media presence indicator ('typing', 'photo', 'document', 'audio', 'cancel')."""
-    return await _set_typing(chat_id, action, account)
+    """Transcribe a voice note or video message into text using Groq Whisper (Whisper Large v3 Turbo with multi-key round-robin rotation and RPM tracking).
+    - Works on free accounts (does NOT require Telegram Premium).
+    - Guaranteed fallback: Downloads audio file locally and returns audio_file path even if API limits are reached.
+    """
+    return await _transcribe_voice(chat_id, message_id, account)
 
 
 # =========================================================================
-# 2. DIALOGS, HISTORY & MEDIA RETRIEVAL
+# 4. CONVERSATIONS & CHAT HISTORY
 # =========================================================================
 
 @mcp.tool()
@@ -155,100 +187,32 @@ async def telegram_list_dialogs(
     search_query: Optional[str] = None,
     account: str = "default"
 ) -> Dict[str, Any]:
-    """List recent conversations. filter_type can be 'all', 'groups', 'channels', 'users', or 'forums'."""
+    """List recent conversations with unread counts and last message snippets.
+    filter_type: 'all', 'groups', 'channels', 'users', or 'forums'.
+    """
     return await _list_dialogs(limit, account, filter_type, search_query)
 
 
 @mcp.tool()
 async def telegram_get_history(
     chat_id: str,
+    query: Optional[str] = None,
     limit: int = 20,
     offset_id: int = 0,
     account: str = "default"
 ) -> Dict[str, Any]:
-    """Fetch message history from a chat with media_type metadata and pagination."""
+    """Fetch or search historical messages from a chat with backward pagination and media metadata.
+    - If query is provided, searches messages matching keyword.
+    - Otherwise returns chronological message history up to offset_id.
+    """
+    if query:
+        return await _search_msg(chat_id, query, limit, account)
     return await _get_hist(chat_id, limit, offset_id, account)
 
 
-@mcp.tool()
-async def telegram_search_messages(
-    query: str,
-    chat_id: Optional[str] = None,
-    limit: int = 20,
-    account: str = "default"
-) -> Dict[str, Any]:
-    """Search for messages containing a keyword within a specific chat or globally."""
-    return await _search_msg(chat_id or "", query, limit, account)
-
-
-@mcp.tool()
-async def telegram_download_media(
-    chat_id: str,
-    message_id: int,
-    output_dir: Optional[str] = None,
-    account: str = "default"
-) -> Dict[str, Any]:
-    """Download photo, video, audio voice note, or document attachment to local disk."""
-    return await _download_media(chat_id, message_id, output_dir, account)
-
-
-@mcp.tool()
-async def telegram_transcribe_voice(
-    chat_id: str,
-    message_id: int,
-    account: str = "default"
-) -> Dict[str, Any]:
-    """Transcribe a voice note or video message into text using Groq Whisper (multi-key round-robin pool with RPM tracking). Also returns downloaded audio file path."""
-    return await _transcribe_voice(chat_id, message_id, account)
-
-
-@mcp.tool()
-async def telegram_create_poll(
-    chat_id: str,
-    question: str,
-    options: List[str],
-    is_quiz: bool = False,
-    correct_option_id: Optional[int] = None,
-    explanation: Optional[str] = None,
-    multiple_choice: bool = False,
-    topic_id: Optional[int] = None,
-    account: str = "default"
-) -> Dict[str, Any]:
-    """Create an interactive Telegram poll or quiz with multiple options."""
-    return await _create_poll(chat_id, question, options, is_quiz, correct_option_id, explanation, multiple_choice, topic_id, account)
-
-
 # =========================================================================
-# 3. CONSOLIDATED FORUM, CHAT & PARTICIPANT MANAGEMENT
+# 5. GROUPS, CHANNELS, FORUMS & POLLS MANAGEMENT
 # =========================================================================
-
-@mcp.tool()
-async def telegram_forum_topic(
-    chat_id: str,
-    action: str = "list",
-    title: Optional[str] = None,
-    topic_id: Optional[int] = None,
-    closed: Optional[bool] = None,
-    query: Optional[str] = None,
-    limit: int = 20,
-    icon_color: Optional[int] = None,
-    icon_emoji_id: Optional[int] = None,
-    account: str = "default"
-) -> Dict[str, Any]:
-    """Manage supergroup forum topics.
-    action: 'list' (search/list topics), 'create' (create new topic with title), 'edit' (rename or close/reopen topic).
-    """
-    if action == "create":
-        if not title:
-            return {"success": False, "error": "title required to create forum topic"}
-        return await _create_forum_topic(chat_id, title, icon_color, icon_emoji_id, account)
-    elif action == "edit":
-        if topic_id is None:
-            return {"success": False, "error": "topic_id required to edit forum topic"}
-        return await _edit_forum_topic(chat_id, topic_id, title, icon_emoji_id, closed, account)
-    else:
-        return await _get_forum_topics(chat_id, query, limit, account)
-
 
 @mcp.tool()
 async def telegram_manage_chat(
@@ -261,10 +225,27 @@ async def telegram_manage_chat(
     is_channel: bool = False,
     user_id: Optional[str] = None,
     users: Optional[List[str]] = None,
+    topic_id: Optional[int] = None,
+    poll_question: Optional[str] = None,
+    poll_options: Optional[List[str]] = None,
+    is_quiz: bool = False,
+    correct_option_id: Optional[int] = None,
+    closed: Optional[bool] = None,
     account: str = "default"
 ) -> Dict[str, Any]:
-    """Unified group, channel, and chat administration tool.
-    action: 'get_info', 'create' (group or channel), 'update' (title/topic/photo), 'get_invite_link', 'join', 'leave', 'add_users', 'kick', 'ban', 'unban', 'promote', 'demote', 'ban_spammer'
+    """Unified group, channel, supergroup forum, and poll administration tool.
+    action:
+    - 'get_info': Inspect chat metadata, participant count, and permissions (requires chat_id)
+    - 'create': Create a new group or broadcast channel (requires title, users, is_channel)
+    - 'update': Update chat title, topic/description, or avatar photo (requires chat_id)
+    - 'get_invite_link': Retrieve/export public invite link (requires chat_id)
+    - 'join': Join public or private group/channel by chat_id or username
+    - 'leave': Leave a group or channel (requires chat_id)
+    - 'add_users': Add members to group (requires chat_id, users)
+    - 'kick' / 'ban' / 'unban' / 'promote' / 'demote': Member moderation (requires chat_id, user_id)
+    - 'ban_spammer': 1-click ban spammer and wipe their recent messages (requires chat_id, user_id)
+    - 'create_topic' / 'edit_topic' / 'list_topics': Manage supergroup forum topic threads
+    - 'create_poll': Create native interactive poll or quiz (requires chat_id, poll_question, poll_options)
     """
     if action == "create":
         if not title:
@@ -278,8 +259,8 @@ async def telegram_manage_chat(
         results = {}
         if title:
             results["title"] = await _set_chat_title(chat_id, title, account)
-        if topic:
-            results["topic"] = await _set_chat_topic(chat_id, topic, account)
+        if topic or about:
+            results["topic"] = await _set_chat_topic(chat_id, topic or about, account)
         if photo_path:
             results["photo"] = await _set_chat_photo(chat_id, photo_path, account)
         return {"success": True, "chat_id": chat_id, "updated": results}
@@ -312,13 +293,28 @@ async def telegram_manage_chat(
         if not chat_id or not user_id:
             return {"success": False, "error": f"chat_id and user_id required for {action}"}
         return await _manage_participants(chat_id, user_id, action, account)
+    elif action == "create_topic":
+        if not chat_id or not title:
+            return {"success": False, "error": "chat_id and title required to create forum topic"}
+        return await _create_forum_topic(chat_id, title, account=account)
+    elif action == "edit_topic":
+        if not chat_id or topic_id is None:
+            return {"success": False, "error": "chat_id and topic_id required to edit forum topic"}
+        return await _edit_forum_topic(chat_id, topic_id, title or "", closed=closed, account=account)
+    elif action == "list_topics":
+        if not chat_id:
+            return {"success": False, "error": "chat_id required to list forum topics"}
+        return await _get_forum_topics(chat_id, query=title, account=account)
+    elif action == "create_poll":
+        if not chat_id or not poll_question or not poll_options:
+            return {"success": False, "error": "chat_id, poll_question, and poll_options required for create_poll"}
+        return await _create_poll(chat_id, poll_question, poll_options, is_quiz=is_quiz, correct_option_id=correct_option_id, account=account)
     else:
         return {"success": False, "error": f"Unknown action '{action}'"}
 
 
-
 # =========================================================================
-# 4. USER SETTINGS, MODERATION & SYSTEM STATUS
+# 6. USER PROFILE, CONTACTS & MODERATION
 # =========================================================================
 
 @mcp.tool()
@@ -356,37 +352,19 @@ async def telegram_user_settings(
             return {"success": False, "error": "chat/user ID required to unmute"}
         return await _unmute_chat(target, account)
     else:
-        # Default: get_profile
         target = user_id or query
         if not target:
             return await _get_me(account)
         return await _get_user_profile(target, account)
 
 
-@mcp.tool()
-async def telegram_bot_post(
-    chat_id: str,
-    text: str,
-    buttons: Optional[List[Dict[str, str]]] = None,
-    document_path: Optional[str] = None,
-    photo_url: Optional[str] = None,
-    pin: bool = False
-) -> Dict[str, Any]:
-    """Broadcast an official announcement, PDF report, or image with interactive buttons via the official Bot API, with optional pinning."""
-    if document_path:
-        res = await _bot_send_document(chat_id, document_path, caption=text)
-    else:
-        res = await _bot_send_post(chat_id, text, buttons=buttons, photo_url=photo_url)
-
-    if pin and res.get("success") and res.get("message_id"):
-        await _bot_pin_msg(chat_id, res["message_id"])
-        res["pinned"] = True
-    return res
-
+# =========================================================================
+# 7. SYSTEM STATUS & CONNECTION HEALTH
+# =========================================================================
 
 @mcp.tool()
 async def telegram_get_status(account: str = "default") -> Dict[str, Any]:
-    """Inspect connection health for Telegram user accounts, official Bot, and Groq Whisper transcriber pool."""
+    """Inspect connection health for Telegram user accounts, official Bot API, and Groq Whisper transcriber pool."""
     accounts = await _get_accounts_status(account)
     pool = await _get_transcriber_pool_status()
     return {

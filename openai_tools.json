@@ -2,252 +2,13 @@
   {
     "type": "function",
     "function": {
-      "name": "telegram_bot_post",
-      "description": "Broadcast an official announcement, PDF report, or image with interactive buttons via the official Bot API, with optional pinning.",
+      "name": "telegram_get_history",
+      "description": "Fetch or search historical messages from a chat with backward pagination and media metadata.\n    - If query is provided, searches messages matching keyword.\n    - Otherwise returns chronological message history up to offset_id.",
       "parameters": {
         "properties": {
           "chat_id": {
             "title": "Chat Id",
             "type": "string"
-          },
-          "text": {
-            "title": "Text",
-            "type": "string"
-          },
-          "buttons": {
-            "anyOf": [
-              {
-                "items": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "type": "object"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Buttons"
-          },
-          "document_path": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Document Path"
-          },
-          "photo_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Photo Url"
-          },
-          "pin": {
-            "default": false,
-            "title": "Pin",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "chat_id",
-          "text"
-        ],
-        "title": "telegram_bot_postArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "telegram_create_poll",
-      "description": "Create an interactive Telegram poll or quiz with multiple options.",
-      "parameters": {
-        "properties": {
-          "chat_id": {
-            "title": "Chat Id",
-            "type": "string"
-          },
-          "question": {
-            "title": "Question",
-            "type": "string"
-          },
-          "options": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Options",
-            "type": "array"
-          },
-          "is_quiz": {
-            "default": false,
-            "title": "Is Quiz",
-            "type": "boolean"
-          },
-          "correct_option_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Correct Option Id"
-          },
-          "explanation": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Explanation"
-          },
-          "multiple_choice": {
-            "default": false,
-            "title": "Multiple Choice",
-            "type": "boolean"
-          },
-          "topic_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Topic Id"
-          },
-          "account": {
-            "default": "default",
-            "title": "Account",
-            "type": "string"
-          }
-        },
-        "required": [
-          "chat_id",
-          "question",
-          "options"
-        ],
-        "title": "telegram_create_pollArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "telegram_download_media",
-      "description": "Download photo, video, audio voice note, or document attachment to local disk.",
-      "parameters": {
-        "properties": {
-          "chat_id": {
-            "title": "Chat Id",
-            "type": "string"
-          },
-          "message_id": {
-            "title": "Message Id",
-            "type": "integer"
-          },
-          "output_dir": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Output Dir"
-          },
-          "account": {
-            "default": "default",
-            "title": "Account",
-            "type": "string"
-          }
-        },
-        "required": [
-          "chat_id",
-          "message_id"
-        ],
-        "title": "telegram_download_mediaArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "telegram_forum_topic",
-      "description": "Manage supergroup forum topics.\n    action: 'list' (search/list topics), 'create' (create new topic with title), 'edit' (rename or close/reopen topic).",
-      "parameters": {
-        "properties": {
-          "chat_id": {
-            "title": "Chat Id",
-            "type": "string"
-          },
-          "action": {
-            "default": "list",
-            "title": "Action",
-            "type": "string"
-          },
-          "title": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Title"
-          },
-          "topic_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Topic Id"
-          },
-          "closed": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Closed"
           },
           "query": {
             "anyOf": [
@@ -260,60 +21,6 @@
             ],
             "default": null,
             "title": "Query"
-          },
-          "limit": {
-            "default": 20,
-            "title": "Limit",
-            "type": "integer"
-          },
-          "icon_color": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Icon Color"
-          },
-          "icon_emoji_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Icon Emoji Id"
-          },
-          "account": {
-            "default": "default",
-            "title": "Account",
-            "type": "string"
-          }
-        },
-        "required": [
-          "chat_id"
-        ],
-        "title": "telegram_forum_topicArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "telegram_get_history",
-      "description": "Fetch message history from a chat with media_type metadata and pagination.",
-      "parameters": {
-        "properties": {
-          "chat_id": {
-            "title": "Chat Id",
-            "type": "string"
           },
           "limit": {
             "default": 20,
@@ -343,7 +50,7 @@
     "type": "function",
     "function": {
       "name": "telegram_get_status",
-      "description": "Inspect connection health for Telegram user accounts, official Bot, and Groq Whisper transcriber pool.",
+      "description": "Inspect connection health for Telegram user accounts, official Bot API, and Groq Whisper transcriber pool.",
       "parameters": {
         "properties": {
           "account": {
@@ -361,7 +68,7 @@
     "type": "function",
     "function": {
       "name": "telegram_list_dialogs",
-      "description": "List recent conversations. filter_type can be 'all', 'groups', 'channels', 'users', or 'forums'.",
+      "description": "List recent conversations with unread counts and last message snippets.\n    filter_type: 'all', 'groups', 'channels', 'users', or 'forums'.",
       "parameters": {
         "properties": {
           "limit": {
@@ -401,7 +108,7 @@
     "type": "function",
     "function": {
       "name": "telegram_manage_chat",
-      "description": "Unified group, channel, and chat administration tool.\n    action: 'get_info', 'create' (group or channel), 'update' (title/topic/photo), 'get_invite_link', 'join', 'leave', 'add_users', 'kick', 'ban', 'unban', 'promote', 'demote', 'ban_spammer'",
+      "description": "Unified group, channel, supergroup forum, and poll administration tool.\n    action:\n    - 'get_info': Inspect chat metadata, participant count, and permissions (requires chat_id)\n    - 'create': Create a new group or broadcast channel (requires title, users, is_channel)\n    - 'update': Update chat title, topic/description, or avatar photo (requires chat_id)\n    - 'get_invite_link': Retrieve/export public invite link (requires chat_id)\n    - 'join': Join public or private group/channel by chat_id or username\n    - 'leave': Leave a group or channel (requires chat_id)\n    - 'add_users': Add members to group (requires chat_id, users)\n    - 'kick' / 'ban' / 'unban' / 'promote' / 'demote': Member moderation (requires chat_id, user_id)\n    - 'ban_spammer': 1-click ban spammer and wipe their recent messages (requires chat_id, user_id)\n    - 'create_topic' / 'edit_topic' / 'list_topics': Manage supergroup forum topic threads\n    - 'create_poll': Create native interactive poll or quiz (requires chat_id, poll_question, poll_options)",
       "parameters": {
         "properties": {
           "action": {
@@ -501,6 +208,74 @@
             "default": null,
             "title": "Users"
           },
+          "topic_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Topic Id"
+          },
+          "poll_question": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Poll Question"
+          },
+          "poll_options": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Poll Options"
+          },
+          "is_quiz": {
+            "default": false,
+            "title": "Is Quiz",
+            "type": "boolean"
+          },
+          "correct_option_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Correct Option Id"
+          },
+          "closed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Closed"
+          },
           "account": {
             "default": "default",
             "title": "Account",
@@ -516,7 +291,7 @@
     "type": "function",
     "function": {
       "name": "telegram_message_action",
-      "description": "Perform action on existing messages:\n    action: 'edit' (edit message text), 'delete' (revoke/delete messages), 'react' (add/clear emoji reaction), 'pin' (pin message), 'unpin' (unpin message or unpin_all), 'forward' (forward messages to to_chat), 'mark_read' (mark read up to max_id).",
+      "description": "Perform action on existing Telegram messages:\n    action:\n    - 'edit': Edit text of a previously sent message (requires message_id, text)\n    - 'delete': Delete/revoke messages for everyone (requires message_id or message_ids)\n    - 'react': Add/clear emoji reaction (e.g. '👍', '🔥', '❤️', or '' to clear)\n    - 'pin': Pin message in group/channel (requires message_id)\n    - 'unpin': Unpin message (set unpin_all=True to clear all pins)\n    - 'forward': Forward message(s) to to_chat (requires message_id or message_ids, to_chat)\n    - 'mark_read': Mark chat messages as read up to max_id\n    - 'download': Download media attachment (photo, video, voice note, PDF) to local disk (requires message_id)",
       "parameters": {
         "properties": {
           "chat_id": {
@@ -610,6 +385,18 @@
             "title": "Revoke",
             "type": "boolean"
           },
+          "output_dir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Output Dir"
+          },
           "account": {
             "default": "default",
             "title": "Account",
@@ -628,50 +415,8 @@
   {
     "type": "function",
     "function": {
-      "name": "telegram_search_messages",
-      "description": "Search for messages containing a keyword within a specific chat or globally.",
-      "parameters": {
-        "properties": {
-          "query": {
-            "title": "Query",
-            "type": "string"
-          },
-          "chat_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Chat Id"
-          },
-          "limit": {
-            "default": 20,
-            "title": "Limit",
-            "type": "integer"
-          },
-          "account": {
-            "default": "default",
-            "title": "Account",
-            "type": "string"
-          }
-        },
-        "required": [
-          "query"
-        ],
-        "title": "telegram_search_messagesArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
       "name": "telegram_send_message",
-      "description": "Send a message to a Telegram @username, phone number, chat ID, or forum topic.\n    If file_path is provided, sends the file (image, video, PDF, audio) with text as caption.",
+      "description": "Send a message to a Telegram @username, phone number, chat ID, or forum topic.\n    - If file_path is provided, sends the file (photo, video, PDF, audio) with text as caption.\n    - If buttons are provided or account='bot', broadcasts official interactive post via Bot API.\n    - Simulates typing presence automatically if typing_delay > 0.",
       "parameters": {
         "properties": {
           "target": {
@@ -731,6 +476,24 @@
             "default": null,
             "title": "Typing Delay"
           },
+          "buttons": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Buttons"
+          },
           "account": {
             "default": "default",
             "title": "Account",
@@ -748,38 +511,8 @@
   {
     "type": "function",
     "function": {
-      "name": "telegram_set_typing",
-      "description": "Broadcast live typing or media presence indicator ('typing', 'photo', 'document', 'audio', 'cancel').",
-      "parameters": {
-        "properties": {
-          "chat_id": {
-            "title": "Chat Id",
-            "type": "string"
-          },
-          "action": {
-            "default": "typing",
-            "title": "Action",
-            "type": "string"
-          },
-          "account": {
-            "default": "default",
-            "title": "Account",
-            "type": "string"
-          }
-        },
-        "required": [
-          "chat_id"
-        ],
-        "title": "telegram_set_typingArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
       "name": "telegram_transcribe_voice",
-      "description": "Transcribe a voice note or video message into text using Groq Whisper (multi-key round-robin pool with RPM tracking). Also returns downloaded audio file path.",
+      "description": "Transcribe a voice note or video message into text using Groq Whisper (Whisper Large v3 Turbo with multi-key round-robin rotation and RPM tracking).\n    - Works on free accounts (does NOT require Telegram Premium).\n    - Guaranteed fallback: Downloads audio file locally and returns audio_file path even if API limits are reached.",
       "parameters": {
         "properties": {
           "chat_id": {
@@ -872,73 +605,6 @@
   {
     "type": "function",
     "function": {
-      "name": "whatsapp_channels_and_status",
-      "description": "Manage WhatsApp Newsletters (Channels) or post to WhatsApp Status (Stories).\n    action: 'list_channels' (list followed/owned channels), 'post_status' (post announcement/photo to Status).",
-      "parameters": {
-        "properties": {
-          "action": {
-            "default": "list_channels",
-            "title": "Action",
-            "type": "string"
-          },
-          "message": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Message"
-          },
-          "media_path": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Media Path"
-          }
-        },
-        "title": "whatsapp_channels_and_statusArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "whatsapp_download_media",
-      "description": "Download photo, video, voice note, or document attachment from a WhatsApp message to local disk.",
-      "parameters": {
-        "properties": {
-          "message_id": {
-            "title": "Message Id",
-            "type": "string"
-          },
-          "chat_jid": {
-            "title": "Chat Jid",
-            "type": "string"
-          }
-        },
-        "required": [
-          "message_id",
-          "chat_jid"
-        ],
-        "title": "whatsapp_download_mediaArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
       "name": "whatsapp_get_status",
       "description": "Inspect WhatsApp bridge connection state, configure/inspect event webhook URL, and view Groq transcriber pool health.",
       "parameters": {
@@ -965,7 +631,7 @@
     "type": "function",
     "function": {
       "name": "whatsapp_list_chats",
-      "description": "List recent WhatsApp conversations (groups and DMs) sorted by activity.",
+      "description": "List recent WhatsApp conversations (groups and DMs) sorted by activity with unread message info.",
       "parameters": {
         "properties": {
           "query": {
@@ -1010,7 +676,7 @@
     "type": "function",
     "function": {
       "name": "whatsapp_list_messages",
-      "description": "Retrieve WhatsApp messages matching criteria with media_type tags and optional context.",
+      "description": "Retrieve and search WhatsApp messages matching criteria with media_type tags, date filters, and deep pagination.",
       "parameters": {
         "properties": {
           "chat_jid": {
@@ -1086,7 +752,7 @@
     "type": "function",
     "function": {
       "name": "whatsapp_manage_contact",
-      "description": "Inspect contact/chat metadata, search contacts, or block/unblock users.\n    action: 'get_info' (full chat & last interaction metadata), 'search' (search contacts by name/phone), 'block', 'unblock'.",
+      "description": "Inspect contact/chat metadata, search contacts, block/unblock users, or broadcast presence.\n    action:\n    - 'get_info': Retrieve complete chat metadata and last interaction by phone number or JID\n    - 'search': Search contacts by name or international phone number\n    - 'block' / 'unblock': Block or unblock contact\n    - 'set_presence': Broadcast live 'typing' or 'recording audio' indicator in chat",
       "parameters": {
         "properties": {
           "target": {
@@ -1102,6 +768,16 @@
             "default": true,
             "title": "Include Last Message",
             "type": "boolean"
+          },
+          "is_typing": {
+            "default": true,
+            "title": "Is Typing",
+            "type": "boolean"
+          },
+          "is_recording": {
+            "default": false,
+            "title": "Is Recording",
+            "type": "boolean"
           }
         },
         "required": [
@@ -1116,7 +792,7 @@
     "type": "function",
     "function": {
       "name": "whatsapp_manage_group",
-      "description": "Unified group and community administration tool.\n    action: 'create', 'get_info', 'get_invite_link', 'update_info' (name/topic/photo), 'add_members', 'remove_members', 'promote_admins', 'demote_admins', 'extract_contacts', 'ban_spammer', 'link_to_community'",
+      "description": "Unified group, community, and newsletter administration tool.\n    action:\n    - 'get_info': Inspect group metadata, description, and full participant roster (requires group_jid)\n    - 'create': Create a new WhatsApp group or community parent (requires name, participants)\n    - 'update_info': Update group name, topic, or profile avatar photo (requires group_jid)\n    - 'get_invite_link': Retrieve/reset public invite link (requires group_jid)\n    - 'add_members' / 'remove_members' / 'promote_admins' / 'demote_admins': Participant management\n    - 'extract_contacts': Extract all participant international phone numbers (+91...) and names\n    - 'ban_spammer': 1-click ban: deletes spam message, kicks spammer, and blocks user\n    - 'link_to_community': Link group into parent community\n    - 'list_channels': List all followed/owned WhatsApp Newsletters (Channels)",
       "parameters": {
         "properties": {
           "action": {
@@ -1238,7 +914,7 @@
     "type": "function",
     "function": {
       "name": "whatsapp_message_action",
-      "description": "Perform action on existing messages:\n    action: 'delete' (revoke message for everyone), 'react' (react with emoji or '' to remove), 'mark_read' (mark message as read / blue ticks).",
+      "description": "Perform action on existing WhatsApp messages:\n    action:\n    - 'delete': Revoke/delete message for everyone in chat or group\n    - 'react': Add or clear emoji reaction (e.g. '👍', '🔥', '❤️', or '' to remove)\n    - 'mark_read': Mark message as read, triggering double blue ticks\n    - 'download': Download media attachment (photo, video, voice note, PDF) to local disk",
       "parameters": {
         "properties": {
           "chat_jid": {
@@ -1285,7 +961,7 @@
     "type": "function",
     "function": {
       "name": "whatsapp_send_message",
-      "description": "Unified WhatsApp messaging tool: send text, media files with captions, native voice notes, or bulk messages.\n    - recipient: Single phone number/JID (e.g. '1234567890' or '123...@g.us') OR list of recipients for bulk dispatch.\n    - media_path: Path to photo, video, PDF document, or audio.\n    - is_voice_note: Set True to send audio as a native WhatsApp voice note with waveform audio.",
+      "description": "Unified WhatsApp messaging tool: send text, media files with captions, native voice notes, status stories, or bulk broadcasts.\n    - recipient: Single phone number/JID (e.g. '1234567890' or '123...@g.us'), 'status' (to post to WhatsApp Stories), OR list of recipients for bulk sending.\n    - media_path: Path to photo, video, PDF document, or audio file.\n    - is_voice_note: Set True to send audio converted to a native WhatsApp voice note with waveform audio.\n    - typing_delay: Simulates live human typing before dispatch.",
       "parameters": {
         "properties": {
           "recipient": {
@@ -1335,38 +1011,8 @@
   {
     "type": "function",
     "function": {
-      "name": "whatsapp_set_presence",
-      "description": "Broadcast live presence status ('typing', 'recording', or 'paused') in a WhatsApp chat.",
-      "parameters": {
-        "properties": {
-          "chat_jid": {
-            "title": "Chat Jid",
-            "type": "string"
-          },
-          "is_typing": {
-            "default": true,
-            "title": "Is Typing",
-            "type": "boolean"
-          },
-          "is_recording": {
-            "default": false,
-            "title": "Is Recording",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "chat_jid"
-        ],
-        "title": "whatsapp_set_presenceArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
       "name": "whatsapp_transcribe_voice",
-      "description": "Transcribe a WhatsApp voice note into text using Groq Whisper (multi-key round-robin rotation and RPM tracking). Also returns downloaded audio file path.",
+      "description": "Transcribe a WhatsApp voice note into text using Groq Whisper (multi-key round-robin rotation and RPM tracking).\n    - Works for all WhatsApp accounts without premium requirements.\n    - Guaranteed fallback: Downloads audio file locally and returns audio_file path even if API limits are hit.",
       "parameters": {
         "properties": {
           "message_id": {

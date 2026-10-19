@@ -62,21 +62,21 @@ def generate():
         categorized_manifest["all_tools"][name] = tool_entry
 
         # Categorize
-        if name in ["telegram_send_message", "telegram_message_action", "telegram_set_typing", "telegram_transcribe_voice"]:
+        if name in ["telegram_send_message", "telegram_message_action", "telegram_transcribe_voice"]:
             categorized_manifest["categories"]["telegram_messaging_and_media"].append(tool_entry)
-        elif name in ["telegram_list_dialogs", "telegram_get_history", "telegram_search_messages", "telegram_download_media"]:
+        elif name in ["telegram_list_dialogs", "telegram_get_history"]:
             categorized_manifest["categories"]["telegram_dialogs_and_history"].append(tool_entry)
-        elif name in ["telegram_manage_chat", "telegram_forum_topic", "telegram_create_poll"]:
+        elif name in ["telegram_manage_chat"]:
             categorized_manifest["categories"]["telegram_groups_and_forums"].append(tool_entry)
-        elif name in ["telegram_user_settings", "telegram_bot_post", "telegram_get_status"]:
+        elif name in ["telegram_user_settings", "telegram_get_status"]:
             categorized_manifest["categories"]["telegram_moderation_and_bot"].append(tool_entry)
-        elif name in ["whatsapp_send_message", "whatsapp_message_action", "whatsapp_set_presence", "whatsapp_download_media", "whatsapp_transcribe_voice"]:
+        elif name in ["whatsapp_send_message", "whatsapp_message_action", "whatsapp_transcribe_voice"]:
             categorized_manifest["categories"]["whatsapp_messaging_and_voice"].append(tool_entry)
         elif name in ["whatsapp_list_messages", "whatsapp_list_chats", "whatsapp_manage_contact"]:
             categorized_manifest["categories"]["whatsapp_chats_and_contacts"].append(tool_entry)
         elif name in ["whatsapp_manage_group"]:
             categorized_manifest["categories"]["whatsapp_groups_and_moderation"].append(tool_entry)
-        elif name in ["whatsapp_channels_and_status", "whatsapp_get_status"]:
+        elif name in ["whatsapp_get_status"]:
             categorized_manifest["categories"]["whatsapp_system_and_channels"].append(tool_entry)
         else:
             categorized_manifest["categories"].setdefault("other", []).append(tool_entry)
