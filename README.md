@@ -158,19 +158,53 @@ This namespace separation prevents LLM hallucination and accidental cross-postin
 5. **Real-time Event Webhooks**:
    - The Go bridge dispatches instant HTTP webhooks for inbound messages (`incoming_message`), participant joins (`group_participant_join`), and leaves (`group_participant_leave`).
 
-### Available WhatsApp Tools
+### Available WhatsApp Tools (30 Tools)
 
+#### 📨 Messaging & Presence
 | Tool | Parameters | Description |
 | :--- | :--- | :--- |
-| `whatsapp_send_message` | `recipient`, `message` | Send message to a phone number, group JID, or contact. |
+| `whatsapp_send_message` | `recipient`, `message`, `typing_delay` | Send message to a phone number, group JID, or contact with human typing simulation. |
+| `whatsapp_send_file` | `recipient`, `media_path` | Send pictures, documents, or videos to any chat or group. |
+| `whatsapp_send_audio_message`| `recipient`, `media_path` | Send voice note / audio file (auto-converted to Opus .ogg). |
+| `whatsapp_mark_as_read` | `chat_jid`, `message_id`, `sender` | Mark message as read, triggering double blue ticks for sender. |
+| `whatsapp_react_to_message` | `chat_jid`, `message_id`, `emoji` | Add or remove emoji reaction on any WhatsApp message. |
+| `whatsapp_set_presence` | `chat_jid`, `is_typing`, `is_recording`| Broadcast live "typing..." or "recording audio..." presence indicator. |
+| `whatsapp_download_media` | `message_id`, `chat_jid` | Download media attachment from a message to local disk. |
+| `whatsapp_delete_message` | `chat_jid`, `message_id`, `sender_jid` | Revoke / delete message for everyone in a chat or group. |
+| `whatsapp_send_bulk_messages`| `targets`, `message`, `delay_seconds`, `media_path` | Safely dispatch bulk messages across multiple recipients with spacing. |
+
+#### 👥 Groups & Communities Management
+| Tool | Parameters | Description |
+| :--- | :--- | :--- |
+| `whatsapp_create_group` | `name`, `participants`, `is_community`| Create a new WhatsApp Group or Community with initial members. |
+| `whatsapp_get_group_info` | `group_jid` | Inspect group metadata, description, and full participant roster. |
+| `whatsapp_get_group_invite_link` | `group_jid`, `reset` | Retrieve or reset the official group invite link (`chat.whatsapp.com/...`). |
+| `whatsapp_set_group_name` | `group_jid`, `name` | Rename or update the title/subject of a WhatsApp group. |
+| `whatsapp_set_group_topic` | `group_jid`, `topic` | Update the description / topic of a WhatsApp group. |
+| `whatsapp_set_group_photo` | `group_jid`, `photo_path`, `photo_base64` | Change or remove the group profile avatar picture. |
+| `whatsapp_update_group_participants` | `group_jid`, `participants`, `action` | Add, remove (kick), promote to admin, or demote members. |
+| `whatsapp_link_group_to_community` | `community_jid`, `group_jid` | Link a group as a child into a parent WhatsApp Community. |
+| `whatsapp_extract_group_contacts` | `group_jid`, `include_admins_only`| Clean and extract all international phone numbers (+91...) and names. |
+| `whatsapp_ban_and_clean_spammer` | `group_jid`, `spammer_jid`, `message_id`, `block` | 1-Click moderation: deletes spam message, kicks spammer, and blocks user. |
+| `whatsapp_block_contact` | `jid`, `action` | Block or unblock any contact on WhatsApp. |
+
+#### 📢 Channels (Newsletters) & Stories
+| Tool | Parameters | Description |
+| :--- | :--- | :--- |
+| `whatsapp_list_channels` | None | List all WhatsApp Channels / Newsletters the account follows or owns. |
+| `whatsapp_post_status` | `message`, `media_path` | Post an announcement, update, or photo to WhatsApp Status (Stories). |
+
+#### 🔍 Chats, History & Contacts
+| Tool | Parameters | Description |
+| :--- | :--- | :--- |
 | `whatsapp_list_chats` | `query`, `limit`, `page`, `include_last_message`, `sort_by` | List recent chats with contacts and groups. |
 | `whatsapp_list_messages` | `chat_jid`, `query`, `limit`, `page`, `before`, `after` | Search and list messages with deep pagination and date filters. |
 | `whatsapp_search_contacts` | `query` | Search contacts by name or phone number. |
-| `whatsapp_send_file` | `recipient`, `media_path` | Send pictures, documents, or videos to any chat or group. |
-| `whatsapp_send_audio` | `recipient`, `media_path` | Send voice note / audio file (auto-converted to Opus .ogg). |
-| `whatsapp_download_media` | `message_id`, `chat_jid` | Download media attachment from a message to local disk. |
 | `whatsapp_get_chat` | `chat_jid`, `include_last_message` | Get detailed metadata for a specific chat. |
-| `whatsapp_get_message_context` | `message_id`, `before`, `after` | Retrieve messages immediately preceding and following a target message. |
+| `whatsapp_get_direct_chat_by_contact` | `sender_phone_number` | Retrieve direct chat metadata by contact phone number. |
+| `whatsapp_get_contact_chats` | `jid`, `limit`, `page` | Get all group and direct chats involving a contact. |
+| `whatsapp_get_last_interaction` | `jid` | Get the most recent message exchanged with a contact. |
+| `whatsapp_get_message_context` | `message_id`, `before`, `after` | Retrieve messages immediately preceding and following a message. |
 
 ---
 

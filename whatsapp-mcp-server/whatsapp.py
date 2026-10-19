@@ -3,7 +3,7 @@ import random
 import time
 from datetime import datetime
 from dataclasses import dataclass
-from typing import Optional, List, Tuple
+from typing import Optional, List, Tuple, Dict, Any
 import os.path
 import requests
 import json
@@ -815,4 +815,297 @@ def mark_as_read(chat_jid: str, message_id: str, sender: Optional[str] = None) -
         return False, f"Request error: {str(e)}"
     except Exception as e:
         return False, f"Unexpected error: {str(e)}"
+
+
+def get_group_info(group_jid: str) -> Dict[str, Any]:
+    """Get metadata and list of all participants, admins, and phone numbers for a WhatsApp group."""
+    try:
+        url = f"{WHATSAPP_API_BASE_URL}/group/info"
+        resp = requests.get(url, params={"group_jid": group_jid.strip()}, timeout=15)
+        if resp.status_code == 200:
+            return resp.json()
+        return {"success": False, "error": f"HTTP {resp.status_code} - {resp.text}"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+def create_group(name: str, participants: Optional[List[str]] = None, is_community: bool = False) -> Dict[str, Any]:
+    """Create a new WhatsApp Group or Community with initial participants."""
+    try:
+        url = f"{WHATSAPP_API_BASE_URL}/group/create"
+        payload = {
+            "name": name.strip(),
+            "participants": participants or [],
+            "is_community": is_community
+        }
+        resp = requests.post(url, json=payload, timeout=20)
+        if resp.status_code == 200:
+            return resp.json()
+        return {"success": False, "error": f"HTTP {resp.status_code} - {resp.text}"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+def get_group_invite_link(group_jid: str, reset: bool = False) -> Dict[str, Any]:
+    """Retrieve or reset the official WhatsApp invite link (https://chat.whatsapp.com/...) for a group."""
+    try:
+        url = f"{WHATSAPP_API_BASE_URL}/group/invite-link"
+        resp = requests.get(url, params={"group_jid": group_jid.strip(), "reset": str(reset).lower()}, timeout=15)
+        if resp.status_code == 200:
+            return resp.json()
+        return {"success": False, "error": f"HTTP {resp.status_code} - {resp.text}"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+def set_group_name(group_jid: str, name: str) -> Dict[str, Any]:
+    """Rename or update the title/subject of a WhatsApp group."""
+    try:
+        url = f"{WHATSAPP_API_BASE_URL}/group/name"
+        resp = requests.post(url, json={"group_jid": group_jid.strip(), "name": name.strip()}, timeout=15)
+        if resp.status_code == 200:
+            return resp.json()
+        return {"success": False, "error": f"HTTP {resp.status_code} - {resp.text}"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+def set_group_topic(group_jid: str, topic: str) -> Dict[str, Any]:
+    """Update the description/topic of a WhatsApp group."""
+    try:
+        url = f"{WHATSAPP_API_BASE_URL}/group/topic"
+        resp = requests.post(url, json={"group_jid": group_jid.strip(), "topic": topic}, timeout=15)
+        if resp.status_code == 200:
+            return resp.json()
+        return {"success": False, "error": f"HTTP {resp.status_code} - {resp.text}"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+def set_group_photo(group_jid: str, photo_path: Optional[str] = None, photo_base64: Optional[str] = None) -> Dict[str, Any]:
+    """Update the group icon/avatar with a new picture, or remove it."""
+    import base64
+    b64 = photo_base64 or ""
+    if photo_path and os.path.isfile(photo_path):
+        with open(photo_path, "rb") as f:
+            b64 = base64.b64encode(f.read()).decode("utf-8")
+    try:
+        url = f"{WHATSAPP_API_BASE_URL}/group/photo"
+        resp = requests.post(url, json={"group_jid": group_jid.strip(), "photo_base64": b64}, timeout=25)
+        if resp.status_code == 200:
+            return resp.json()
+        return {"success": False, "error": f"HTTP {resp.status_code} - {resp.text}"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+def update_group_participants(group_jid: str, participants: List[str], action: str = "add") -> Dict[str, Any]:
+    """Add, remove, promote to admin, or demote participants in a WhatsApp group.
+    action: 'add', 'remove', 'promote', 'demote'
+    """
+    try:
+        url = f"{WHATSAPP_API_BASE_URL}/group/participants"
+        payload = {
+            "group_jid": group_jid.strip(),
+            "participants": participants,
+            "action": action.strip().lower()
+        }
+        resp = requests.post(url, json=payload, timeout=20)
+        if resp.status_code == 200:
+            return resp.json()
+        return {"success": False, "error": f"HTTP {resp.status_code} - {resp.text}"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+def link_group_to_community(community_jid: str, group_jid: str) -> Dict[str, Any]:
+    """Link an existing group into a WhatsApp Community parent."""
+    try:
+        url = f"{WHATSAPP_API_BASE_URL}/community/link"
+        resp = requests.post(url, json={"community_jid": community_jid.strip(), "group_jid": group_jid.strip()}, timeout=15)
+        if resp.status_code == 200:
+            return resp.json()
+        return {"success": False, "error": f"HTTP {resp.status_code} - {resp.text}"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+def extract_group_contacts(group_jid: str, include_admins_only: bool = False) -> Dict[str, Any]:
+    """Extract and clean all contact phone numbers from a WhatsApp group."""
+    info = get_group_info(group_jid)
+    if not info.get("success"):
+        return {"success": False, "error": info.get("error", "Failed to get group info"), "contacts": []}
+
+    contacts = []
+    raw_participants = info.get("participants", [])
+    for p in raw_participants:
+        is_admin = p.get("is_admin", False) or p.get("is_superadmin", False)
+        if include_admins_only and not is_admin:
+            continue
+
+        raw_phone = p.get("phone_number", "")
+        clean_num = "".join([c for c in raw_phone.split("@")[0] if c.isdigit()])
+        if not clean_num and p.get("jid"):
+            clean_num = "".join([c for c in p.get("jid").split("@")[0] if c.isdigit()])
+
+        formatted_e164 = f"+{clean_num}" if clean_num else ""
+        contacts.append({
+            "phone_number": clean_num,
+            "e164": formatted_e164,
+            "jid": p.get("jid"),
+            "is_admin": is_admin,
+            "display_name": p.get("display_name")
+        })
+
+    return {
+        "success": True,
+        "group_name": info.get("name"),
+        "group_jid": group_jid,
+        "total_extracted": len(contacts),
+        "contacts": contacts,
+        "phone_numbers_only": [c["e164"] for c in contacts if c["e164"]]
+    }
+
+
+def delete_message(chat_jid: str, message_id: str, sender_jid: Optional[str] = None) -> Dict[str, Any]:
+    """Revoke / delete a message for everyone in a WhatsApp group, channel, or direct chat."""
+    try:
+        url = f"{WHATSAPP_API_BASE_URL}/message/delete"
+        payload = {"chat_jid": chat_jid.strip(), "message_id": message_id.strip()}
+        if sender_jid:
+            payload["sender_jid"] = sender_jid.strip()
+        resp = requests.post(url, json=payload, timeout=15)
+        if resp.status_code == 200:
+            return resp.json()
+        return {"success": False, "error": f"HTTP {resp.status_code} - {resp.text}"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+def block_contact(jid: str, action: str = "block") -> Dict[str, Any]:
+    """Block or unblock a WhatsApp contact."""
+    try:
+        url = f"{WHATSAPP_API_BASE_URL}/user/block"
+        resp = requests.post(url, json={"jid": jid.strip(), "action": action.lower().strip()}, timeout=15)
+        if resp.status_code == 200:
+            return resp.json()
+        return {"success": False, "error": f"HTTP {resp.status_code} - {resp.text}"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+def ban_and_clean_spammer(group_jid: str, spammer_jid: str, message_id: Optional[str] = None, block: bool = True) -> Dict[str, Any]:
+    """1-Click Moderation: Delete message for everyone, kick spammer from group, and block them."""
+    results = {
+        "group_jid": group_jid,
+        "spammer_jid": spammer_jid,
+        "message_revoked": False,
+        "user_removed": False,
+        "user_blocked": False,
+        "errors": []
+    }
+    if message_id:
+        del_res = delete_message(chat_jid=group_jid, message_id=message_id, sender_jid=spammer_jid)
+        if del_res.get("success"):
+            results["message_revoked"] = True
+        else:
+            results["errors"].append(str(del_res.get("error")))
+
+    kick_res = update_group_participants(group_jid=group_jid, participants=[spammer_jid], action="remove")
+    if kick_res.get("success"):
+        results["user_removed"] = True
+    else:
+        results["errors"].append(str(kick_res.get("error")))
+
+    if block:
+        block_res = block_contact(jid=spammer_jid, action="block")
+        if block_res.get("success"):
+            results["user_blocked"] = True
+        else:
+            results["errors"].append(str(block_res.get("error")))
+
+    results["success"] = results["user_removed"] or results["message_revoked"]
+    return results
+
+
+def react_to_message(chat_jid: str, message_id: str, emoji: str = "👍") -> Dict[str, Any]:
+    """React with emoji (or remove emoji with '') to any WhatsApp message."""
+    try:
+        url = f"{WHATSAPP_API_BASE_URL}/react"
+        payload = {"chat_jid": chat_jid.strip(), "message_id": message_id.strip(), "emoji": emoji.strip()}
+        resp = requests.post(url, json=payload, timeout=10)
+        if resp.status_code == 200:
+            return resp.json()
+        return {"success": False, "error": f"HTTP {resp.status_code} - {resp.text}"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+def set_presence(chat_jid: str, is_typing: bool = True, is_recording: bool = False) -> Dict[str, Any]:
+    """Set live presence status ('typing', 'recording', or 'paused') in WhatsApp chat."""
+    state = "paused"
+    if is_recording:
+        state = "recording"
+    elif is_typing:
+        state = "typing"
+    try:
+        url = f"{WHATSAPP_API_BASE_URL}/presence"
+        resp = requests.post(url, json={"chat_jid": chat_jid.strip(), "state": state}, timeout=5)
+        if resp.status_code == 200:
+            return resp.json()
+        return {"success": False, "error": f"HTTP {resp.status_code} - {resp.text}"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+def list_channels() -> Dict[str, Any]:
+    """List WhatsApp Channels / Newsletters the account owns or follows."""
+    try:
+        url = f"{WHATSAPP_API_BASE_URL}/channels"
+        resp = requests.get(url, timeout=15)
+        if resp.status_code == 200:
+            return resp.json()
+        return {"success": False, "error": f"HTTP {resp.status_code} - {resp.text}"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+def post_status(message: str, media_path: Optional[str] = None) -> Tuple[bool, str]:
+    """Post an announcement or photo to WhatsApp Status (Stories)."""
+    if media_path and os.path.isfile(media_path):
+        return send_file("status@broadcast", media_path)
+    return send_message("status@broadcast", message, typing_delay=0)
+
+
+def send_bulk_messages(targets: List[str], message: str, delay_seconds: float = 2.0, media_path: Optional[str] = None) -> Dict[str, Any]:
+    """Send bulk messages to multiple WhatsApp recipients with safe spacing."""
+    results = []
+    failed = []
+    for i, target in enumerate(targets):
+        try:
+            target_clean = str(target).strip()
+            if not target_clean:
+                continue
+            if media_path and os.path.isfile(media_path):
+                ok, msg = send_file(target_clean, media_path)
+            else:
+                ok, msg = send_message(target_clean, message, typing_delay=0)
+            if ok:
+                results.append({"target": target_clean, "status": "sent", "detail": msg})
+            else:
+                failed.append({"target": target_clean, "error": msg})
+            if i < len(targets) - 1 and delay_seconds > 0:
+                time.sleep(delay_seconds)
+        except Exception as e:
+            failed.append({"target": target, "error": str(e)})
+
+    return {
+        "success": True,
+        "total": len(targets),
+        "sent": len(results),
+        "failed": len(failed),
+        "dispatches": results,
+        "errors": failed
+    }
+
 

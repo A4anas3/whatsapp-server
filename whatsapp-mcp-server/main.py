@@ -20,6 +20,23 @@ from whatsapp import (
     send_audio_message as whatsapp_audio_voice_message,
     download_media as whatsapp_download_media,
     mark_as_read as whatsapp_mark_as_read,
+    get_group_info as whatsapp_get_group_info,
+    create_group as whatsapp_create_group,
+    get_group_invite_link as whatsapp_get_group_invite_link,
+    set_group_name as whatsapp_set_group_name,
+    set_group_topic as whatsapp_set_group_topic,
+    set_group_photo as whatsapp_set_group_photo,
+    update_group_participants as whatsapp_update_group_participants,
+    link_group_to_community as whatsapp_link_group_to_community,
+    extract_group_contacts as whatsapp_extract_group_contacts,
+    delete_message as whatsapp_delete_message,
+    block_contact as whatsapp_block_contact,
+    ban_and_clean_spammer as whatsapp_ban_and_clean_spammer,
+    react_to_message as whatsapp_react_to_message,
+    set_presence as whatsapp_set_presence,
+    list_channels as whatsapp_list_channels,
+    post_status as whatsapp_post_status,
+    send_bulk_messages as whatsapp_send_bulk_messages,
 )
 
 @mcp.tool()
@@ -267,6 +284,93 @@ def mark_as_read(chat_jid: str, message_id: str, sender: Optional[str] = None) -
         "message": status_message
     }
 
+@mcp.tool()
+def get_group_info(group_jid: str) -> Dict[str, Any]:
+    """Get metadata and list of all participants, admins, and phone numbers for a WhatsApp group."""
+    return whatsapp_get_group_info(group_jid)
+
+@mcp.tool()
+def create_group(name: str, participants: Optional[List[str]] = None, is_community: bool = False) -> Dict[str, Any]:
+    """Create a new WhatsApp Group or Community with initial participants."""
+    return whatsapp_create_group(name, participants, is_community)
+
+@mcp.tool()
+def get_group_invite_link(group_jid: str, reset: bool = False) -> Dict[str, Any]:
+    """Retrieve or reset the official WhatsApp invite link (https://chat.whatsapp.com/...) for a group."""
+    return whatsapp_get_group_invite_link(group_jid, reset)
+
+@mcp.tool()
+def set_group_name(group_jid: str, name: str) -> Dict[str, Any]:
+    """Rename or update the title/subject of a WhatsApp group."""
+    return whatsapp_set_group_name(group_jid, name)
+
+@mcp.tool()
+def set_group_topic(group_jid: str, topic: str) -> Dict[str, Any]:
+    """Update the description/topic of a WhatsApp group."""
+    return whatsapp_set_group_topic(group_jid, topic)
+
+@mcp.tool()
+def set_group_photo(group_jid: str, photo_path: Optional[str] = None, photo_base64: Optional[str] = None) -> Dict[str, Any]:
+    """Update the group icon/avatar with a new picture, or remove it."""
+    return whatsapp_set_group_photo(group_jid, photo_path, photo_base64)
+
+@mcp.tool()
+def update_group_participants(group_jid: str, participants: List[str], action: str = "add") -> Dict[str, Any]:
+    """Add, remove, promote to admin, or demote participants in a WhatsApp group."""
+    return whatsapp_update_group_participants(group_jid, participants, action)
+
+@mcp.tool()
+def link_group_to_community(community_jid: str, group_jid: str) -> Dict[str, Any]:
+    """Link an existing group into a WhatsApp Community parent."""
+    return whatsapp_link_group_to_community(community_jid, group_jid)
+
+@mcp.tool()
+def extract_group_contacts(group_jid: str, include_admins_only: bool = False) -> Dict[str, Any]:
+    """Extract and clean all contact phone numbers from a WhatsApp group."""
+    return whatsapp_extract_group_contacts(group_jid, include_admins_only)
+
+@mcp.tool()
+def delete_message(chat_jid: str, message_id: str, sender_jid: Optional[str] = None) -> Dict[str, Any]:
+    """Revoke / delete a message for everyone in a WhatsApp group, channel, or direct chat."""
+    return whatsapp_delete_message(chat_jid, message_id, sender_jid)
+
+@mcp.tool()
+def block_contact(jid: str, action: str = "block") -> Dict[str, Any]:
+    """Block or unblock a WhatsApp contact."""
+    return whatsapp_block_contact(jid, action)
+
+@mcp.tool()
+def ban_and_clean_spammer(group_jid: str, spammer_jid: str, message_id: Optional[str] = None, block: bool = True) -> Dict[str, Any]:
+    """1-Click Moderation: Delete message for everyone, kick spammer from group, and block them."""
+    return whatsapp_ban_and_clean_spammer(group_jid, spammer_jid, message_id, block)
+
+@mcp.tool()
+def react_to_message(chat_jid: str, message_id: str, emoji: str = "👍") -> Dict[str, Any]:
+    """React with emoji (or remove emoji with '') to any WhatsApp message."""
+    return whatsapp_react_to_message(chat_jid, message_id, emoji)
+
+@mcp.tool()
+def set_presence(chat_jid: str, is_typing: bool = True, is_recording: bool = False) -> Dict[str, Any]:
+    """Set live presence status ('typing', 'recording', or 'paused') in WhatsApp chat."""
+    return whatsapp_set_presence(chat_jid, is_typing, is_recording)
+
+@mcp.tool()
+def list_channels() -> Dict[str, Any]:
+    """List WhatsApp Channels / Newsletters the account owns or follows."""
+    return whatsapp_list_channels()
+
+@mcp.tool()
+def post_status(message: str, media_path: Optional[str] = None) -> Dict[str, Any]:
+    """Post an announcement or photo to WhatsApp Status (Stories)."""
+    success, msg = whatsapp_post_status(message, media_path)
+    return {"success": success, "message": msg}
+
+@mcp.tool()
+def send_bulk_messages(targets: List[str], message: str, delay_seconds: float = 2.0, media_path: Optional[str] = None) -> Dict[str, Any]:
+    """Send bulk messages to multiple WhatsApp recipients with safe spacing."""
+    return whatsapp_send_bulk_messages(targets, message, delay_seconds, media_path)
+
 if __name__ == "__main__":
     # Initialize and run the server
-    mcp.run()
+    mcp.run()
+
