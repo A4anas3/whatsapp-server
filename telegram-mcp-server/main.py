@@ -22,6 +22,7 @@ from tools.messaging import (
     download_media as _download_media,
     create_poll as _create_poll,
     transcribe_voice as _transcribe_voice,
+    get_transcriber_pool_status as _get_transcriber_pool_status,
 )
 from tools.dialogs import (
     list_dialogs as _list_dialogs,
@@ -807,8 +808,15 @@ async def telegram_transcribe_voice(
     return await _transcribe_voice(chat_id, message_id, account)
 
 
+@mcp.tool()
+async def telegram_get_transcriber_pool_status() -> Dict[str, Any]:
+    """Inspect active Groq API keys, current RPM requests, and rate limit cooldown health for speech-to-text."""
+    return await _get_transcriber_pool_status()
+
+
 if __name__ == "__main__":
     mcp.run()
+
 
 
 

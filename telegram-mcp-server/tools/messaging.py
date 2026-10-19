@@ -396,89 +396,86 @@ async def transcribe_voice(
     message_id: int,
     account: str = "default"
 ) -> Dict[str, Any]:
-    """Transcribe a voice note or video message in Telegram into text using native Telegram transcription or Whisper."""
-    from telethon.tl.functions.messages import TranscribeAudioRequest
+    """Transcribe a voice note or audio/video message in Telegram into text using Groq Whisper (Whisper Large v3 Turbo with multi-key round-robin rotation and RPM tracking)."""
+    import sys
+    ws_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+    if ws_dir not in sys.path:
+        sys.path.insert(0, ws_dir)
+    import groq_transcriber
 
     client = await telegram_client.get_client(account)
     entity = await telegram_client.resolve_entity(client, chat_id)
-    input_peer = await client.get_input_entity(entity)
 
-    # 1. Attempt native Telegram server-side speech-to-text
+    # 1. Download voice note / audio file to local disk
+    msg = await client.get_messages(entity, ids=int(message_id))
+    if not msg or not msg.media:
+        return {"success": False, "error": "Message contains no voice note or audio attachment"}
+
+    target_dir = os.path.join(os.path.dirname(__file__), "..", "..", "store", "telegram_downloads")
+    os.makedirs(target_dir, exist_ok=True)
+    saved_path = await client.download_media(msg, file=target_dir)
+
+    # 2. Transcribe using Groq Whisper (Round-Robin Multi-Key Pool with RPM rate limiting)
     try:
-        res = await client(TranscribeAudioRequest(peer=input_peer, msg_id=int(message_id)))
-        if hasattr(res, "text") and res.text:
+        res = await groq_transcriber.transcribe_audio_file(saved_path)
+        if res.get("success"):
             return {
                 "success": True,
                 "chat_id": str(chat_id),
                 "message_id": int(message_id),
-                "text": res.text,
+                "text": res.get("text", ""),
+                "provider": "groq_whisper",
+                "model": res.get("model", "whisper-large-v3-turbo"),
+                "key_used": res.get("key_used"),
+                "file_name": res.get("file_name"),
+                "account": account
+            }
+        else:
+            logger_err = res.get("error")
+    except Exception as e:
+        logger_err = str(e)
+
+    # 3. Fallback: Telegram native transcription (if available)
+    try:
+        from telethon.tl.functions.messages import TranscribeAudioRequest
+        input_peer = await client.get_input_entity(entity)
+        native_res = await client(TranscribeAudioRequest(peer=input_peer, msg_id=int(message_id)))
+        if hasattr(native_res, "text") and native_res.text:
+            return {
+                "success": True,
+                "chat_id": str(chat_id),
+                "message_id": int(message_id),
+                "text": native_res.text,
                 "provider": "telegram_native",
                 "account": account
             }
     except Exception:
         pass
 
-    # 2. Download audio file to local disk
-    msg = await client.get_messages(entity, ids=int(message_id))
-    if not msg or not msg.media:
-        return {"success": False, "error": "Message contains no voice or audio attachment"}
-
-    target_dir = os.path.join(os.path.dirname(__file__), "..", "..", "store", "telegram_downloads")
-    os.makedirs(target_dir, exist_ok=True)
-    saved_path = await client.download_media(msg, file=target_dir)
-
-    openai_key = os.environ.get("OPENAI_API_KEY")
-    groq_key = os.environ.get("GROQ_API_KEY")
-
-    if groq_key:
-        try:
-            import httpx
-            with open(saved_path, "rb") as f:
-                files = {"file": (os.path.basename(saved_path), f.read())}
-                data = {"model": "whisper-large-v3"}
-                headers = {"Authorization": f"Bearer {groq_key}"}
-                r = httpx.post("https://api.groq.com/openai/v1/audio/transcriptions", files=files, data=data, headers=headers, timeout=30)
-                if r.status_code == 200:
-                    return {
-                        "success": True,
-                        "chat_id": str(chat_id),
-                        "message_id": int(message_id),
-                        "text": r.json().get("text", ""),
-                        "provider": "groq_whisper",
-                        "downloaded_file": saved_path,
-                        "account": account
-                    }
-        except Exception:
-            pass
-
-    if openai_key:
-        try:
-            import httpx
-            with open(saved_path, "rb") as f:
-                files = {"file": (os.path.basename(saved_path), f.read())}
-                data = {"model": "whisper-1"}
-                headers = {"Authorization": f"Bearer {openai_key}"}
-                r = httpx.post("https://api.openai.com/v1/audio/transcriptions", files=files, data=data, headers=headers, timeout=30)
-                if r.status_code == 200:
-                    return {
-                        "success": True,
-                        "chat_id": str(chat_id),
-                        "message_id": int(message_id),
-                        "text": r.json().get("text", ""),
-                        "provider": "openai_whisper",
-                        "downloaded_file": saved_path,
-                        "account": account
-                    }
-        except Exception:
-            pass
-
     return {
-        "success": True,
+        "success": False,
         "chat_id": str(chat_id),
         "message_id": int(message_id),
-        "text": getattr(msg, "text", "") or "",
         "downloaded_file": saved_path,
-        "note": "Native transcription requires Telegram Premium or OPENAI_API_KEY / GROQ_API_KEY for Whisper. Audio file downloaded successfully."
+        "error": f"Transcription failed: {logger_err}"
     }
+
+
+async def get_transcriber_pool_status() -> Dict[str, Any]:
+    """Inspect active Groq API keys, current RPM requests, and rate limit cooldown health."""
+    try:
+        import sys
+        ws_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        if ws_dir not in sys.path:
+            sys.path.insert(0, ws_dir)
+        import groq_transcriber
+        return {
+            "success": True,
+            "total_keys": len(groq_transcriber.get_pool_status()),
+            "keys": groq_transcriber.get_pool_status()
+        }
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
 
 

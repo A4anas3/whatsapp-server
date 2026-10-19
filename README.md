@@ -143,6 +143,7 @@ This namespace separation prevents LLM hallucination and accidental cross-postin
 | `telegram_unblock_user` | `user_id`, `account` | Unblock a previously blocked user on Telegram. |
 | `telegram_mute_chat` | `chat_id`, `mute_minutes`, `mute_forever`, `account` | Mute notification alerts from a Telegram group, channel, or direct chat. |
 | `telegram_unmute_chat` | `chat_id`, `account` | Unmute notification alerts from a previously muted chat. |
+| `telegram_get_transcriber_pool_status` | None | Inspect active Groq API keys, current RPM requests, and rate limit cooldown health. |
 
 #### 🤖 Official Bot Managed Posts & Broadcasts
 | Tool | Parameters | Description |
@@ -183,6 +184,7 @@ This namespace separation prevents LLM hallucination and accidental cross-postin
 | `whatsapp_send_message` | `recipient`, `message`, `typing_delay` | Send message to a phone number, group JID, or contact with human typing simulation. |
 | `whatsapp_send_file` | `recipient`, `media_path` | Send pictures, documents, or videos to any chat or group. |
 | `whatsapp_send_audio_message`| `recipient`, `media_path` | Send voice note / audio file (auto-converted to Opus .ogg). |
+| `whatsapp_transcribe_voice` | `message_id`, `chat_jid` | Transcribe voice note into text using Groq Whisper multi-key round-robin pool. |
 | `whatsapp_mark_as_read` | `chat_jid`, `message_id`, `sender` | Mark message as read, triggering double blue ticks for sender. |
 | `whatsapp_react_to_message` | `chat_jid`, `message_id`, `emoji` | Add or remove emoji reaction on any WhatsApp message. |
 | `whatsapp_set_presence` | `chat_jid`, `is_typing`, `is_recording`| Broadcast live "typing..." or "recording audio..." presence indicator. |

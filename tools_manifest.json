@@ -2,9 +2,9 @@
   "metadata": {
     "title": "Unified Messaging MCP Tools Hub",
     "version": "2.2.0",
-    "total_tools": 74,
-    "telegram_tools_count": 42,
-    "whatsapp_tools_count": 32
+    "total_tools": 76,
+    "telegram_tools_count": 43,
+    "whatsapp_tools_count": 33
   },
   "categories": {
     "telegram_messaging": [
@@ -1220,6 +1220,16 @@
         }
       },
       {
+        "name": "telegram_get_transcriber_pool_status",
+        "description": "Inspect active Groq API keys, current RPM requests, and rate limit cooldown health for speech-to-text.",
+        "full_description": "Inspect active Groq API keys, current RPM requests, and rate limit cooldown health for speech-to-text.",
+        "parameters": {
+          "properties": {},
+          "title": "telegram_get_transcriber_pool_statusArguments",
+          "type": "object"
+        }
+      },
+      {
         "name": "telegram_leave_chat",
         "description": "Leave a Telegram group, supergroup, or channel.",
         "full_description": "Leave a Telegram group, supergroup, or channel.\n    \n    Args:\n        chat_id: Group, supergroup, or channel @username or ID to leave.\n        account: Account identifier.",
@@ -1977,6 +1987,29 @@
             "media_path"
           ],
           "title": "send_fileArguments",
+          "type": "object"
+        }
+      },
+      {
+        "name": "whatsapp_transcribe_voice",
+        "description": "Transcribe a WhatsApp voice note or audio file into text using Groq Whisper with round-robin multi-key pool.",
+        "full_description": "Transcribe a WhatsApp voice note or audio file into text using Groq Whisper with round-robin multi-key pool.",
+        "parameters": {
+          "properties": {
+            "message_id": {
+              "title": "Message Id",
+              "type": "string"
+            },
+            "chat_jid": {
+              "title": "Chat Jid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "message_id",
+            "chat_jid"
+          ],
+          "title": "transcribe_voiceArguments",
           "type": "object"
         }
       }
@@ -3309,6 +3342,16 @@
           }
         },
         "title": "telegram_get_meArguments",
+        "type": "object"
+      }
+    },
+    "telegram_get_transcriber_pool_status": {
+      "name": "telegram_get_transcriber_pool_status",
+      "description": "Inspect active Groq API keys, current RPM requests, and rate limit cooldown health for speech-to-text.",
+      "full_description": "Inspect active Groq API keys, current RPM requests, and rate limit cooldown health for speech-to-text.",
+      "parameters": {
+        "properties": {},
+        "title": "telegram_get_transcriber_pool_statusArguments",
         "type": "object"
       }
     },
@@ -4917,6 +4960,29 @@
           }
         },
         "title": "set_webhook_urlArguments",
+        "type": "object"
+      }
+    },
+    "whatsapp_transcribe_voice": {
+      "name": "whatsapp_transcribe_voice",
+      "description": "Transcribe a WhatsApp voice note or audio file into text using Groq Whisper with round-robin multi-key pool.",
+      "full_description": "Transcribe a WhatsApp voice note or audio file into text using Groq Whisper with round-robin multi-key pool.",
+      "parameters": {
+        "properties": {
+          "message_id": {
+            "title": "Message Id",
+            "type": "string"
+          },
+          "chat_jid": {
+            "title": "Chat Jid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message_id",
+          "chat_jid"
+        ],
+        "title": "transcribe_voiceArguments",
         "type": "object"
       }
     },

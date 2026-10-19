@@ -86,7 +86,8 @@ def generate():
             categorized_manifest["categories"]["telegram_contacts_and_profiles"].append(tool_entry)
         elif name in [
             "telegram_ban_and_clean_spammer", "telegram_leave_chat", "telegram_mute_chat",
-            "telegram_unmute_chat", "telegram_block_user", "telegram_unblock_user"
+            "telegram_unmute_chat", "telegram_block_user", "telegram_unblock_user",
+            "telegram_get_transcriber_pool_status"
         ]:
             categorized_manifest["categories"]["telegram_moderation_and_settings"].append(tool_entry)
         elif name in ["telegram_bot_send_post", "telegram_bot_send_document", "telegram_bot_pin_message", "telegram_get_accounts_status"]:
@@ -98,7 +99,7 @@ def generate():
             "whatsapp_set_presence", "whatsapp_send_bulk_messages"
         ]:
             categorized_manifest["categories"]["whatsapp_messaging"].append(tool_entry)
-        elif name in ["whatsapp_send_file", "whatsapp_send_audio_message", "whatsapp_download_media"]:
+        elif name in ["whatsapp_send_file", "whatsapp_send_audio_message", "whatsapp_download_media", "whatsapp_transcribe_voice"]:
             categorized_manifest["categories"]["whatsapp_media_and_voice"].append(tool_entry)
         elif name in [
             "whatsapp_create_group", "whatsapp_get_group_info", "whatsapp_get_group_invite_link",

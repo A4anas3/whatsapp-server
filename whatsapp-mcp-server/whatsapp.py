@@ -1137,4 +1137,45 @@ def set_webhook_url(webhook_url: Optional[str] = None) -> Dict[str, Any]:
         return {"success": False, "error": str(e)}
 
 
+def transcribe_voice(message_id: str, chat_jid: str) -> Dict[str, Any]:
+    """Transcribe a WhatsApp voice note into text using Groq Whisper with round-robin multi-key pool."""
+    import asyncio
+    import sys
+    saved_path = download_media(message_id, chat_jid)
+    if not saved_path or not os.path.isfile(saved_path):
+        return {"success": False, "error": f"Failed to download audio for message {message_id}"}
+
+    ws_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    if ws_dir not in sys.path:
+        sys.path.insert(0, ws_dir)
+    import groq_transcriber
+
+    try:
+        res = asyncio.run(groq_transcriber.transcribe_audio_file(saved_path))
+    except Exception:
+        import concurrent.futures
+        with concurrent.futures.ThreadPoolExecutor() as pool:
+            res = pool.submit(asyncio.run, groq_transcriber.transcribe_audio_file(saved_path)).result()
+
+    return res
+
+
+def get_transcriber_pool_status() -> Dict[str, Any]:
+    """Inspect active Groq API keys, current RPM requests, and rate limit cooldown health."""
+    try:
+        import sys
+        ws_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+        if ws_dir not in sys.path:
+            sys.path.insert(0, ws_dir)
+        import groq_transcriber
+        return {
+            "success": True,
+            "total_keys": len(groq_transcriber.get_pool_status()),
+            "keys": groq_transcriber.get_pool_status()
+        }
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+
 

@@ -39,6 +39,7 @@ from whatsapp import (
     send_bulk_messages as whatsapp_send_bulk_messages,
     get_auth_status as whatsapp_get_auth_status,
     set_webhook_url as whatsapp_set_webhook_url,
+    transcribe_voice as whatsapp_transcribe_voice,
 )
 
 @mcp.tool()
@@ -380,8 +381,14 @@ def set_webhook_url(webhook_url: Optional[str] = None) -> Dict[str, Any]:
     """Configure or retrieve the real-time event webhook URL for WhatsApp incoming messages and status updates."""
     return whatsapp_set_webhook_url(webhook_url)
 
+@mcp.tool()
+def transcribe_voice(message_id: str, chat_jid: str) -> Dict[str, Any]:
+    """Transcribe a WhatsApp voice note or audio file into text using Groq Whisper with round-robin multi-key pool."""
+    return whatsapp_transcribe_voice(message_id, chat_jid)
+
 if __name__ == "__main__":
     # Initialize and run the server
     mcp.run()
+
 
 
