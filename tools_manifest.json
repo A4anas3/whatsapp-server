@@ -2,8 +2,8 @@
   "metadata": {
     "title": "Unified Messaging MCP Tools Hub",
     "version": "2.2.0",
-    "total_tools": 73,
-    "telegram_tools_count": 41,
+    "total_tools": 74,
+    "telegram_tools_count": 42,
     "whatsapp_tools_count": 32
   },
   "categories": {
@@ -434,6 +434,34 @@
             "chat_id"
           ],
           "title": "telegram_set_typingArguments",
+          "type": "object"
+        }
+      },
+      {
+        "name": "telegram_transcribe_voice",
+        "description": "Transcribe a voice note or video message in Telegram into text using native Telegram speech-to-text or Whisper.",
+        "full_description": "Transcribe a voice note or video message in Telegram into text using native Telegram speech-to-text or Whisper.\n    \n    Args:\n        chat_id: Chat username (@username) or numeric chat ID.\n        message_id: Numeric message ID containing the voice note or audio.\n        account: Account identifier.",
+        "parameters": {
+          "properties": {
+            "chat_id": {
+              "title": "Chat Id",
+              "type": "string"
+            },
+            "message_id": {
+              "title": "Message Id",
+              "type": "integer"
+            },
+            "account": {
+              "default": "default",
+              "title": "Account",
+              "type": "string"
+            }
+          },
+          "required": [
+            "chat_id",
+            "message_id"
+          ],
+          "title": "telegram_transcribe_voiceArguments",
           "type": "object"
         }
       },
@@ -3881,6 +3909,34 @@
           "chat_id"
         ],
         "title": "telegram_set_typingArguments",
+        "type": "object"
+      }
+    },
+    "telegram_transcribe_voice": {
+      "name": "telegram_transcribe_voice",
+      "description": "Transcribe a voice note or video message in Telegram into text using native Telegram speech-to-text or Whisper.",
+      "full_description": "Transcribe a voice note or video message in Telegram into text using native Telegram speech-to-text or Whisper.\n    \n    Args:\n        chat_id: Chat username (@username) or numeric chat ID.\n        message_id: Numeric message ID containing the voice note or audio.\n        account: Account identifier.",
+      "parameters": {
+        "properties": {
+          "chat_id": {
+            "title": "Chat Id",
+            "type": "string"
+          },
+          "message_id": {
+            "title": "Message Id",
+            "type": "integer"
+          },
+          "account": {
+            "default": "default",
+            "title": "Account",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chat_id",
+          "message_id"
+        ],
+        "title": "telegram_transcribe_voiceArguments",
         "type": "object"
       }
     },

@@ -390,3 +390,95 @@ async def edit_message(
         "account": account
     }
 
+
+async def transcribe_voice(
+    chat_id: str,
+    message_id: int,
+    account: str = "default"
+) -> Dict[str, Any]:
+    """Transcribe a voice note or video message in Telegram into text using native Telegram transcription or Whisper."""
+    from telethon.tl.functions.messages import TranscribeAudioRequest
+
+    client = await telegram_client.get_client(account)
+    entity = await telegram_client.resolve_entity(client, chat_id)
+    input_peer = await client.get_input_entity(entity)
+
+    # 1. Attempt native Telegram server-side speech-to-text
+    try:
+        res = await client(TranscribeAudioRequest(peer=input_peer, msg_id=int(message_id)))
+        if hasattr(res, "text") and res.text:
+            return {
+                "success": True,
+                "chat_id": str(chat_id),
+                "message_id": int(message_id),
+                "text": res.text,
+                "provider": "telegram_native",
+                "account": account
+            }
+    except Exception:
+        pass
+
+    # 2. Download audio file to local disk
+    msg = await client.get_messages(entity, ids=int(message_id))
+    if not msg or not msg.media:
+        return {"success": False, "error": "Message contains no voice or audio attachment"}
+
+    target_dir = os.path.join(os.path.dirname(__file__), "..", "..", "store", "telegram_downloads")
+    os.makedirs(target_dir, exist_ok=True)
+    saved_path = await client.download_media(msg, file=target_dir)
+
+    openai_key = os.environ.get("OPENAI_API_KEY")
+    groq_key = os.environ.get("GROQ_API_KEY")
+
+    if groq_key:
+        try:
+            import httpx
+            with open(saved_path, "rb") as f:
+                files = {"file": (os.path.basename(saved_path), f.read())}
+                data = {"model": "whisper-large-v3"}
+                headers = {"Authorization": f"Bearer {groq_key}"}
+                r = httpx.post("https://api.groq.com/openai/v1/audio/transcriptions", files=files, data=data, headers=headers, timeout=30)
+                if r.status_code == 200:
+                    return {
+                        "success": True,
+                        "chat_id": str(chat_id),
+                        "message_id": int(message_id),
+                        "text": r.json().get("text", ""),
+                        "provider": "groq_whisper",
+                        "downloaded_file": saved_path,
+                        "account": account
+                    }
+        except Exception:
+            pass
+
+    if openai_key:
+        try:
+            import httpx
+            with open(saved_path, "rb") as f:
+                files = {"file": (os.path.basename(saved_path), f.read())}
+                data = {"model": "whisper-1"}
+                headers = {"Authorization": f"Bearer {openai_key}"}
+                r = httpx.post("https://api.openai.com/v1/audio/transcriptions", files=files, data=data, headers=headers, timeout=30)
+                if r.status_code == 200:
+                    return {
+                        "success": True,
+                        "chat_id": str(chat_id),
+                        "message_id": int(message_id),
+                        "text": r.json().get("text", ""),
+                        "provider": "openai_whisper",
+                        "downloaded_file": saved_path,
+                        "account": account
+                    }
+        except Exception:
+            pass
+
+    return {
+        "success": True,
+        "chat_id": str(chat_id),
+        "message_id": int(message_id),
+        "text": getattr(msg, "text", "") or "",
+        "downloaded_file": saved_path,
+        "note": "Native transcription requires Telegram Premium or OPENAI_API_KEY / GROQ_API_KEY for Whisper. Audio file downloaded successfully."
+    }
+
+

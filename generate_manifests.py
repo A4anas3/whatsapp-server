@@ -69,7 +69,8 @@ def generate():
             "telegram_send_message", "telegram_send_file", "telegram_react_to_message",
             "telegram_set_typing", "telegram_mark_read", "telegram_get_history",
             "telegram_search_messages", "telegram_forward_messages", "telegram_delete_messages",
-            "telegram_pin_message", "telegram_unpin_message", "telegram_edit_message"
+            "telegram_pin_message", "telegram_unpin_message", "telegram_edit_message",
+            "telegram_transcribe_voice"
         ]:
             categorized_manifest["categories"]["telegram_messaging"].append(tool_entry)
         elif name in ["telegram_create_forum_topic", "telegram_edit_forum_topic", "telegram_get_forum_topics"]:

@@ -21,6 +21,7 @@ from tools.messaging import (
     send_file as _send_file,
     download_media as _download_media,
     create_poll as _create_poll,
+    transcribe_voice as _transcribe_voice,
 )
 from tools.dialogs import (
     list_dialogs as _list_dialogs,
@@ -790,7 +791,24 @@ async def telegram_unblock_user(
     return await _unblock_user(user_id, account)
 
 
+@mcp.tool()
+async def telegram_transcribe_voice(
+    chat_id: str,
+    message_id: int,
+    account: str = "default"
+) -> Dict[str, Any]:
+    """Transcribe a voice note or video message in Telegram into text using native Telegram speech-to-text or Whisper.
+    
+    Args:
+        chat_id: Chat username (@username) or numeric chat ID.
+        message_id: Numeric message ID containing the voice note or audio.
+        account: Account identifier.
+    """
+    return await _transcribe_voice(chat_id, message_id, account)
+
+
 if __name__ == "__main__":
     mcp.run()
+
 
 
