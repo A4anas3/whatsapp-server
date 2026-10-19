@@ -18,6 +18,8 @@ from tools.messaging import (
     pin_message as _pin_msg,
     unpin_message as _unpin_msg,
     send_file as _send_file,
+    download_media as _download_media,
+    create_poll as _create_poll,
 )
 from tools.dialogs import (
     list_dialogs as _list_dialogs,
@@ -38,6 +40,7 @@ from tools.groups import (
 from tools.contacts import (
     search_contacts as _search_contacts,
     get_me as _get_me,
+    get_user_profile as _get_user_profile,
 )
 from tools.bot import (
     bot_send_post as _bot_send_post,
@@ -566,5 +569,66 @@ async def telegram_get_accounts_status(
     return await _get_accounts_status(account)
 
 
+@mcp.tool()
+async def telegram_download_media(
+    chat_id: str,
+    message_id: int,
+    output_dir: Optional[str] = None,
+    account: str = "default"
+) -> Dict[str, Any]:
+    """Download photo, video, audio voice note, or document from a Telegram message to local disk.
+    
+    Args:
+        chat_id: Target chat or user.
+        message_id: ID of the message containing media.
+        output_dir: Optional custom directory to save media file.
+        account: Account identifier.
+    """
+    return await _download_media(chat_id, message_id, output_dir, account)
+
+
+@mcp.tool()
+async def telegram_create_poll(
+    chat_id: str,
+    question: str,
+    options: List[str],
+    is_quiz: bool = False,
+    correct_option_id: Optional[int] = None,
+    explanation: Optional[str] = None,
+    multiple_choice: bool = False,
+    topic_id: Optional[int] = None,
+    account: str = "default"
+) -> Dict[str, Any]:
+    """Create an interactive Telegram poll or quiz question with multiple choice options in a group/channel.
+    
+    Args:
+        chat_id: Target group or channel ID.
+        question: The question text for the poll or quiz.
+        options: List of 2 to 10 answer options.
+        is_quiz: Set to True for Quiz mode (where one answer is designated correct).
+        correct_option_id: 0-indexed ID of the correct option (required if is_quiz=True).
+        explanation: Optional explanation text shown to user when they pick an answer in quiz mode.
+        multiple_choice: Allow users to pick multiple options (only if is_quiz=False).
+        topic_id: Optional forum community topic ID.
+        account: Account identifier.
+    """
+    return await _create_poll(chat_id, question, options, is_quiz, correct_option_id, explanation, multiple_choice, topic_id, account)
+
+
+@mcp.tool()
+async def telegram_get_user_profile(
+    user_id: str,
+    account: str = "default"
+) -> Dict[str, Any]:
+    """Retrieve full user profile including bio/about, common groups count, username, and identity.
+    
+    Args:
+        user_id: Username (@username), phone number, or numeric user ID.
+        account: Account identifier.
+    """
+    return await _get_user_profile(user_id, account)
+
+
 if __name__ == "__main__":
     mcp.run()
+

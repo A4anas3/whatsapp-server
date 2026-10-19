@@ -291,3 +291,82 @@ async def send_file(
         "file_name": os.path.basename(file_path),
         "date": msg.date.isoformat() if msg.date else None
     }
+
+
+async def download_media(
+    chat_id: str,
+    message_id: int,
+    output_dir: Optional[str] = None,
+    account: str = "default"
+) -> Dict[str, Any]:
+    """Download photo, video, audio voice note, or document attachment from a message to local disk."""
+    client = await telegram_client.get_client(account)
+    entity = await telegram_client.resolve_entity(client, chat_id)
+    msg = await client.get_messages(entity, ids=int(message_id))
+    if not msg or not msg.media:
+        return {"success": False, "error": "Message contains no media attachment"}
+
+    target_dir = output_dir or os.path.join(os.path.dirname(__file__), "..", "..", "store", "telegram_downloads")
+    os.makedirs(target_dir, exist_ok=True)
+    saved_path = await client.download_media(msg, file=target_dir)
+    return {
+        "success": True,
+        "message_id": message_id,
+        "chat_id": getattr(entity, "id", None),
+        "file_path": saved_path,
+        "media_type": type(msg.media).__name__
+    }
+
+
+async def create_poll(
+    chat_id: str,
+    question: str,
+    options: List[str],
+    is_quiz: bool = False,
+    correct_option_id: Optional[int] = None,
+    explanation: Optional[str] = None,
+    multiple_choice: bool = False,
+    topic_id: Optional[int] = None,
+    account: str = "default"
+) -> Dict[str, Any]:
+    """Create an interactive Telegram poll or quiz question with multiple choice options."""
+    from telethon.tl.types import Poll, PollAnswer, InputMediaPoll, TextWithEntities
+    import random
+
+    client = await telegram_client.get_client(account)
+    entity = await telegram_client.resolve_entity(client, chat_id)
+
+    answers = [
+        PollAnswer(text=TextWithEntities(text=opt, entities=[]), option=bytes([i]))
+        for i, opt in enumerate(options)
+    ]
+    poll_id = random.randint(100000, 999999999)
+    poll = Poll(
+        id=poll_id,
+        question=TextWithEntities(text=question, entities=[]),
+        answers=answers,
+        hash=0,
+        quiz=is_quiz,
+        multiple_choice=multiple_choice,
+        closed=False
+    )
+    media = InputMediaPoll(poll=poll)
+    if is_quiz and correct_option_id is not None:
+        media.correct_answers = [bytes([int(correct_option_id)])]
+        if explanation:
+            media.solution = explanation
+
+    kwargs = {}
+    if topic_id:
+        kwargs["reply_to"] = int(topic_id)
+
+    msg = await client.send_message(entity, file=media, **kwargs)
+    return {
+        "success": True,
+        "message_id": msg.id,
+        "poll_id": poll_id,
+        "question": question,
+        "options_count": len(options),
+        "is_quiz": is_quiz
+    }
+

@@ -103,6 +103,8 @@ This namespace separation prevents LLM hallucination and accidental cross-postin
 | `telegram_search_messages`| `query`, `chat_id`, `limit`, `account` | Search for keyword within a chat or globally across dialogs. |
 | `telegram_forward_messages`| `from_chat`, `message_ids`, `to_chat`, `account` | Forward one or multiple messages between chats. |
 | `telegram_delete_messages` | `chat_id`, `message_ids`, `revoke`, `account` | Delete messages (for yourself or revoked for everyone). |
+| `telegram_download_media` | `chat_id`, `message_id`, `output_dir`, `account` | Download media (photo, voice note, video, PDF) to local disk. |
+| `telegram_create_poll` | `chat_id`, `question`, `options`, `is_quiz`, `correct_option_id` | Create native Telegram polls and interactive quizzes. |
 | `telegram_pin_message` | `chat_id`, `message_id`, `notify`, `account` | Pin a message in a group or channel with optional sound alert. |
 | `telegram_unpin_message` | `chat_id`, `message_id`, `unpin_all`, `account` | Unpin a specific message or unpin all messages in a chat. |
 
@@ -126,6 +128,7 @@ This namespace separation prevents LLM hallucination and accidental cross-postin
 | :--- | :--- | :--- |
 | `telegram_search_contacts` | `query`, `limit`, `account` | Global search for Telegram users by name or username. |
 | `telegram_get_me` | `account` | Inspect the profile details of the logged-in user account. |
+| `telegram_get_user_profile` | `user_id`, `account` | Retrieve full profile with bio/about, mutual groups, and username. |
 
 #### 🤖 Official Bot Managed Posts & Broadcasts
 | Tool | Parameters | Description |
