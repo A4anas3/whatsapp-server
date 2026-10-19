@@ -149,16 +149,24 @@ async def telegram_mark_read(
 
 @mcp.tool()
 async def telegram_list_dialogs(
-    limit: int = 30,
+    limit: int = 50,
+    dialog_type: Optional[str] = None,
+    query: Optional[str] = None,
+    unread_only: bool = False,
+    expand_topics: bool = False,
     account: str = "default"
 ) -> Dict[str, Any]:
-    """List recent Telegram chats, groups, channels, and direct messages.
+    """List Telegram conversations with powerful filters by type, title keyword, unread count, and forum topics.
     
     Args:
-        limit: Maximum number of recent dialogs to retrieve (default 30).
+        limit: Maximum number of dialogs to retrieve (default 50).
+        dialog_type: Filter by 'group', 'channel', 'direct' (DMs), 'forum', or 'bot'.
+        query: Search filter by title or group name (e.g. 'SSB', 'Marketing').
+        unread_only: If True, only returns dialogs with unread messages.
+        expand_topics: If True, expands community supergroups to include individual forum topics.
         account: Account identifier.
     """
-    return await _list_dialogs(limit, account)
+    return await _list_dialogs(limit, dialog_type, query, unread_only, expand_topics, account)
 
 
 @mcp.tool()
