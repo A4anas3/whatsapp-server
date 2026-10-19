@@ -1109,3 +1109,31 @@ def send_bulk_messages(targets: List[str], message: str, delay_seconds: float = 
     }
 
 
+def get_auth_status() -> Dict[str, Any]:
+    """Check WhatsApp bridge connection and login authentication status."""
+    try:
+        url = f"{WHATSAPP_API_BASE_URL}/auth/status"
+        resp = requests.get(url, timeout=5)
+        if resp.status_code == 200:
+            return resp.json()
+        return {"connected": False, "logged_in": False, "error": f"HTTP {resp.status_code}"}
+    except Exception as e:
+        return {"connected": False, "logged_in": False, "error": str(e)}
+
+
+def set_webhook_url(webhook_url: Optional[str] = None) -> Dict[str, Any]:
+    """Configure or retrieve the real-time event webhook URL for WhatsApp incoming messages and status updates."""
+    try:
+        url = f"{WHATSAPP_API_BASE_URL}/webhook/config"
+        if webhook_url is not None:
+            resp = requests.post(url, json={"webhook_url": webhook_url}, timeout=5)
+        else:
+            resp = requests.get(url, timeout=5)
+        if resp.status_code == 200:
+            return resp.json()
+        return {"success": False, "error": f"HTTP {resp.status_code} - {resp.text}"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+

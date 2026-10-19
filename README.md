@@ -88,17 +88,18 @@ This namespace separation prevents LLM hallucination and accidental cross-postin
 4. **Entity Resolution**: Automatically converts `@username`, international phone numbers (`+91...`), user IDs (`12345678`), supergroup IDs (`-100xxxxxxxxxx`), and channel invite links into Telegram input entities.
 5. **Forum / Topics Support**: Community supergroup forum topics are fully supported via `topic_id`.
 
-### Available Telegram Tools (29 Tools)
+### Available Telegram Tools (41 Tools)
 
 #### 📨 Messaging & Dialogs
 | Tool | Parameters | Description |
 | :--- | :--- | :--- |
-| `telegram_send_message` | `target`, `text`, `reply_to_msg_id`, `topic_id`, `account` | Send message to any @username, phone number, chat ID, or forum topic. |
-| `telegram_send_file` | `target`, `file_path`, `caption`, `reply_to_msg_id`, `account` | Send photo, video, audio, or document to any chat. |
+| `telegram_send_message` | `target`, `text`, `reply_to_msg_id`, `topic_id`, `typing_delay`, `account` | Send message to any @username, phone number, chat ID, or forum topic with typing simulation. |
+| `telegram_edit_message` | `chat_id`, `message_id`, `text`, `account` | Edit the text of an existing message sent by this account in a chat. |
+| `telegram_send_file` | `chat_id`, `file_path`, `caption`, `topic_id`, `account` | Send photo, video, audio, or document to any chat. |
 | `telegram_react_to_message` | `chat_id`, `message_id`, `reaction`, `account` | Add emoji reaction (e.g. `👍`, `🔥`, `❤️`) to any message. |
 | `telegram_set_typing` | `chat_id`, `action`, `account` | Broadcast typing, uploading photo/document, or recording audio status. |
 | `telegram_mark_read` | `chat_id`, `max_id`, `account` | Mark chat messages as read up to a specific message ID. |
-| `telegram_list_dialogs` | `limit`, `account` | List recent conversations (DMs, groups, channels) with unread counts. |
+| `telegram_list_dialogs` | `limit`, `account`, `filter_type`, `search_query` | List recent conversations (DMs, groups, channels, forums) with unread counts. |
 | `telegram_get_history` | `chat_id`, `limit`, `offset_id`, `account` | Fetch historical messages from any chat with backward pagination. |
 | `telegram_search_messages`| `query`, `chat_id`, `limit`, `account` | Search for keyword within a chat or globally across dialogs. |
 | `telegram_forward_messages`| `from_chat`, `message_ids`, `to_chat`, `account` | Forward one or multiple messages between chats. |
@@ -108,6 +109,13 @@ This namespace separation prevents LLM hallucination and accidental cross-postin
 | `telegram_pin_message` | `chat_id`, `message_id`, `notify`, `account` | Pin a message in a group or channel with optional sound alert. |
 | `telegram_unpin_message` | `chat_id`, `message_id`, `unpin_all`, `account` | Unpin a specific message or unpin all messages in a chat. |
 
+#### 🏷️ Supergroup Forum Topics
+| Tool | Parameters | Description |
+| :--- | :--- | :--- |
+| `telegram_create_forum_topic` | `chat_id`, `title`, `icon_color`, `icon_emoji_id`, `account` | Create a new discussion forum topic thread in a supergroup. |
+| `telegram_edit_forum_topic` | `chat_id`, `topic_id`, `title`, `icon_emoji_id`, `closed`, `account` | Edit, rename, or close/reopen a forum topic thread in a supergroup. |
+| `telegram_get_forum_topics` | `chat_id`, `query`, `limit`, `account` | List forum topic threads in a supergroup with title search and pagination. |
+
 #### 👥 Groups & Channels Management
 | Tool | Parameters | Description |
 | :--- | :--- | :--- |
@@ -115,6 +123,7 @@ This namespace separation prevents LLM hallucination and accidental cross-postin
 | `telegram_create_group` | `title`, `users`, `account` | Create new groups or supergroups and invite initial members. |
 | `telegram_create_channel` | `title`, `about`, `megagroup`, `account` | Create a new public/private broadcast channel or supergroup. |
 | `telegram_join_channel` | `channel_identifier`, `account` | Join a public or private group/channel by @username or invite link. |
+| `telegram_leave_chat` | `chat_id`, `account` | Leave a Telegram group, supergroup, or channel. |
 | `telegram_add_participants`| `chat_id`, `users`, `account` | Add contacts or users to an existing group. |
 | `telegram_manage_participants` | `chat_id`, `user_id`, `action`, `account` | Kick, ban, unban, restrict, promote to admin, or demote a participant. |
 | `telegram_ban_and_clean_spammer` | `chat_id`, `user_id`, `delete_all_messages`, `account` | Instantly ban spammer and wipe all their recent messages from the group. |
@@ -123,12 +132,16 @@ This namespace separation prevents LLM hallucination and accidental cross-postin
 | `telegram_set_chat_topic` | `chat_id`, `topic_or_about`, `account` | Update the description / about text of a group or channel. |
 | `telegram_set_chat_photo` | `chat_id`, `photo_path`, `account` | Update the profile avatar picture of a group or channel. |
 
-#### 👤 Contacts & Identity
+#### 👤 Contacts, Identity & Moderation
 | Tool | Parameters | Description |
 | :--- | :--- | :--- |
 | `telegram_search_contacts` | `query`, `limit`, `account` | Global search for Telegram users by name or username. |
 | `telegram_get_me` | `account` | Inspect the profile details of the logged-in user account. |
 | `telegram_get_user_profile` | `user_id`, `account` | Retrieve full profile with bio/about, mutual groups, and username. |
+| `telegram_block_user` | `user_id`, `account` | Block a user on Telegram to prevent incoming direct messages and calls. |
+| `telegram_unblock_user` | `user_id`, `account` | Unblock a previously blocked user on Telegram. |
+| `telegram_mute_chat` | `chat_id`, `mute_minutes`, `mute_forever`, `account` | Mute notification alerts from a Telegram group, channel, or direct chat. |
+| `telegram_unmute_chat` | `chat_id`, `account` | Unmute notification alerts from a previously muted chat. |
 
 #### 🤖 Official Bot Managed Posts & Broadcasts
 | Tool | Parameters | Description |
@@ -161,7 +174,7 @@ This namespace separation prevents LLM hallucination and accidental cross-postin
 5. **Real-time Event Webhooks**:
    - The Go bridge dispatches instant HTTP webhooks for inbound messages (`incoming_message`), participant joins (`group_participant_join`), and leaves (`group_participant_leave`).
 
-### Available WhatsApp Tools (30 Tools)
+### Available WhatsApp Tools (32 Tools)
 
 #### 📨 Messaging & Presence
 | Tool | Parameters | Description |
@@ -190,6 +203,8 @@ This namespace separation prevents LLM hallucination and accidental cross-postin
 | `whatsapp_extract_group_contacts` | `group_jid`, `include_admins_only`| Clean and extract all international phone numbers (+91...) and names. |
 | `whatsapp_ban_and_clean_spammer` | `group_jid`, `spammer_jid`, `message_id`, `block` | 1-Click moderation: deletes spam message, kicks spammer, and blocks user. |
 | `whatsapp_block_contact` | `jid`, `action` | Block or unblock any contact on WhatsApp. |
+| `whatsapp_get_auth_status` | None | Check WhatsApp bridge connection and login authentication status. |
+| `whatsapp_set_webhook_url` | `webhook_url` | Configure or retrieve the real-time event webhook URL for WhatsApp events. |
 
 #### 📢 Channels (Newsletters) & Stories
 | Tool | Parameters | Description |

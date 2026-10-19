@@ -37,6 +37,8 @@ from whatsapp import (
     list_channels as whatsapp_list_channels,
     post_status as whatsapp_post_status,
     send_bulk_messages as whatsapp_send_bulk_messages,
+    get_auth_status as whatsapp_get_auth_status,
+    set_webhook_url as whatsapp_set_webhook_url,
 )
 
 @mcp.tool()
@@ -370,7 +372,18 @@ def send_bulk_messages(targets: List[str], message: str, delay_seconds: float = 
     """Send bulk messages to multiple WhatsApp recipients with safe spacing."""
     return whatsapp_send_bulk_messages(targets, message, delay_seconds, media_path)
 
+@mcp.tool()
+def get_auth_status() -> Dict[str, Any]:
+    """Check WhatsApp bridge connection and login authentication status."""
+    return whatsapp_get_auth_status()
+
+@mcp.tool()
+def set_webhook_url(webhook_url: Optional[str] = None) -> Dict[str, Any]:
+    """Configure or retrieve the real-time event webhook URL for WhatsApp incoming messages and status updates."""
+    return whatsapp_set_webhook_url(webhook_url)
+
 if __name__ == "__main__":
     # Initialize and run the server
     mcp.run()
+
 

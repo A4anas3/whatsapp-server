@@ -370,3 +370,23 @@ async def create_poll(
         "is_quiz": is_quiz
     }
 
+
+async def edit_message(
+    chat_id: str,
+    message_id: int,
+    text: str,
+    account: str = "default"
+) -> Dict[str, Any]:
+    """Edit the text of an existing message previously sent in a chat."""
+    client = await telegram_client.get_client(account)
+    entity = await telegram_client.resolve_entity(client, chat_id)
+    msg = await client.edit_message(entity, int(message_id), text=text)
+    return {
+        "success": True,
+        "message_id": msg.id,
+        "chat_id": str(chat_id),
+        "text": msg.text,
+        "date": msg.date.isoformat() if msg.date else None,
+        "account": account
+    }
+

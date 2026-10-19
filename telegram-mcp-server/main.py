@@ -8,6 +8,7 @@ except (ImportError, ModuleNotFoundError):
     mcp = MCPServer("telegram")
 from tools.messaging import (
     send_message as _send_msg,
+    edit_message as _edit_msg,
     forward_messages as _forward_msg,
     delete_messages as _delete_msg,
     get_history as _get_hist,
@@ -36,11 +37,19 @@ from tools.groups import (
     set_chat_title as _set_chat_title,
     set_chat_topic as _set_chat_topic,
     set_chat_photo as _set_chat_photo,
+    create_forum_topic as _create_forum_topic,
+    edit_forum_topic as _edit_forum_topic,
+    get_forum_topics as _get_forum_topics,
+    leave_chat as _leave_chat,
+    mute_chat as _mute_chat,
+    unmute_chat as _unmute_chat,
 )
 from tools.contacts import (
     search_contacts as _search_contacts,
     get_me as _get_me,
     get_user_profile as _get_user_profile,
+    block_user as _block_user,
+    unblock_user as _unblock_user,
 )
 from tools.bot import (
     bot_send_post as _bot_send_post,
@@ -629,6 +638,159 @@ async def telegram_get_user_profile(
     return await _get_user_profile(user_id, account)
 
 
+@mcp.tool()
+async def telegram_edit_message(
+    chat_id: str,
+    message_id: int,
+    text: str,
+    account: str = "default"
+) -> Dict[str, Any]:
+    """Edit the text of an existing message sent by this account in a Telegram chat.
+    
+    Args:
+        chat_id: Chat username (@username) or chat ID.
+        message_id: Numeric message ID to edit.
+        text: New updated message text (Markdown or plain text).
+        account: Account identifier.
+    """
+    return await _edit_msg(chat_id, message_id, text, account)
+
+
+@mcp.tool()
+async def telegram_create_forum_topic(
+    chat_id: str,
+    title: str,
+    icon_color: Optional[int] = None,
+    icon_emoji_id: Optional[int] = None,
+    account: str = "default"
+) -> Dict[str, Any]:
+    """Create a new discussion forum topic thread in a Telegram supergroup with topics enabled.
+    
+    Args:
+        chat_id: Supergroup @username or numeric channel ID.
+        title: Title/name of the new forum topic.
+        icon_color: Optional RGB color integer for the topic icon.
+        icon_emoji_id: Optional custom emoji document ID for the topic icon.
+        account: Account identifier.
+    """
+    return await _create_forum_topic(chat_id, title, icon_color, icon_emoji_id, account)
+
+
+@mcp.tool()
+async def telegram_edit_forum_topic(
+    chat_id: str,
+    topic_id: int,
+    title: Optional[str] = None,
+    icon_emoji_id: Optional[int] = None,
+    closed: Optional[bool] = None,
+    account: str = "default"
+) -> Dict[str, Any]:
+    """Edit, rename, or close/reopen a forum topic thread in a Telegram supergroup.
+    
+    Args:
+        chat_id: Supergroup @username or numeric channel ID.
+        topic_id: Numeric ID of the forum topic thread.
+        title: Optional new title for the topic.
+        icon_emoji_id: Optional custom emoji document ID.
+        closed: Set to True to close/lock the topic thread, or False to reopen it.
+        account: Account identifier.
+    """
+    return await _edit_forum_topic(chat_id, topic_id, title, icon_emoji_id, closed, account)
+
+
+@mcp.tool()
+async def telegram_get_forum_topics(
+    chat_id: str,
+    query: Optional[str] = None,
+    limit: int = 20,
+    account: str = "default"
+) -> Dict[str, Any]:
+    """List forum topic threads in a Telegram supergroup with search query and pagination.
+    
+    Args:
+        chat_id: Supergroup @username or numeric channel ID.
+        query: Optional search keyword to filter topic titles.
+        limit: Maximum number of topics to retrieve (default: 20).
+        account: Account identifier.
+    """
+    return await _get_forum_topics(chat_id, query, limit, account)
+
+
+@mcp.tool()
+async def telegram_leave_chat(
+    chat_id: str,
+    account: str = "default"
+) -> Dict[str, Any]:
+    """Leave a Telegram group, supergroup, or channel.
+    
+    Args:
+        chat_id: Group, supergroup, or channel @username or ID to leave.
+        account: Account identifier.
+    """
+    return await _leave_chat(chat_id, account)
+
+
+@mcp.tool()
+async def telegram_mute_chat(
+    chat_id: str,
+    mute_minutes: Optional[int] = None,
+    mute_forever: bool = False,
+    account: str = "default"
+) -> Dict[str, Any]:
+    """Mute notification alerts from a Telegram group, channel, or direct message chat.
+    
+    Args:
+        chat_id: Chat @username or ID to mute.
+        mute_minutes: Number of minutes to mute (e.g. 60 for 1 hour, 480 for 8 hours).
+        mute_forever: Set to True to permanently silence notifications.
+        account: Account identifier.
+    """
+    return await _mute_chat(chat_id, mute_minutes, mute_forever, account)
+
+
+@mcp.tool()
+async def telegram_unmute_chat(
+    chat_id: str,
+    account: str = "default"
+) -> Dict[str, Any]:
+    """Unmute notification alerts from a previously muted Telegram chat.
+    
+    Args:
+        chat_id: Chat @username or ID to unmute.
+        account: Account identifier.
+    """
+    return await _unmute_chat(chat_id, account)
+
+
+@mcp.tool()
+async def telegram_block_user(
+    user_id: str,
+    account: str = "default"
+) -> Dict[str, Any]:
+    """Block a user on Telegram to prevent incoming direct messages and calls.
+    
+    Args:
+        user_id: Username (@username), phone number, or numeric user ID to block.
+        account: Account identifier.
+    """
+    return await _block_user(user_id, account)
+
+
+@mcp.tool()
+async def telegram_unblock_user(
+    user_id: str,
+    account: str = "default"
+) -> Dict[str, Any]:
+    """Unblock a previously blocked user on Telegram.
+    
+    Args:
+        user_id: Username (@username), phone number, or numeric user ID to unblock.
+        account: Account identifier.
+    """
+    return await _unblock_user(user_id, account)
+
+
 if __name__ == "__main__":
     mcp.run()
+
 

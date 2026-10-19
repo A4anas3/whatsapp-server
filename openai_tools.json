@@ -2,641 +2,6 @@
   {
     "type": "function",
     "function": {
-      "name": "telegram_send_message",
-      "description": "Send a message on Telegram to a @username, phone number, chat ID, or forum topic.\n    \n    Args:\n        target: Recipient @username, phone number (+91...), or numeric chat/channel ID.\n        text: Message content (Markdown or plain text).\n        reply_to_msg_id: Optional message ID to reply directly to.\n        topic_id: Optional topic ID if sending to a forum supergroup.\n        typing_delay: Optional delay in seconds simulating typing presence (default: random 10-20s). Pass 0 to send instantly.\n        account: Account identifier (e.g. 'default', 'account_1', 'account_2').",
-      "parameters": {
-        "properties": {
-          "target": {
-            "title": "Target",
-            "type": "string"
-          },
-          "text": {
-            "title": "Text",
-            "type": "string"
-          },
-          "reply_to_msg_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Reply To Msg Id"
-          },
-          "topic_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Topic Id"
-          },
-          "typing_delay": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Typing Delay"
-          },
-          "account": {
-            "default": "default",
-            "title": "Account",
-            "type": "string"
-          }
-        },
-        "required": [
-          "target",
-          "text"
-        ],
-        "title": "telegram_send_messageArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "telegram_send_file",
-      "description": "Send an image, PDF document, voice audio, or file attachment to a Telegram chat with caption.\n    \n    Args:\n        chat_id: Recipient username, phone number, or chat ID.\n        file_path: Local absolute or relative path to the file.\n        caption: Optional text caption for the file.\n        topic_id: Optional forum topic thread ID.\n        account: Account identifier.",
-      "parameters": {
-        "properties": {
-          "chat_id": {
-            "title": "Chat Id",
-            "type": "string"
-          },
-          "file_path": {
-            "title": "File Path",
-            "type": "string"
-          },
-          "caption": {
-            "default": "",
-            "title": "Caption",
-            "type": "string"
-          },
-          "topic_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Topic Id"
-          },
-          "account": {
-            "default": "default",
-            "title": "Account",
-            "type": "string"
-          }
-        },
-        "required": [
-          "chat_id",
-          "file_path"
-        ],
-        "title": "telegram_send_fileArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "telegram_react_to_message",
-      "description": "React with an emoji (e.g. \ud83d\udc4d, \u2764\ufe0f, \ud83d\udd25, \ud83d\ude80, \ud83d\udc4f) to any Telegram message, or pass emoji='' to remove.\n    \n    Args:\n        chat_id: Target chat username or numeric ID.\n        message_id: ID of the message to react to.\n        emoji: Emoji string (e.g. '\ud83d\udc4d', '\u2764\ufe0f', '\ud83d\udd25') or empty string '' to remove reaction.\n        account: Account identifier.",
-      "parameters": {
-        "properties": {
-          "chat_id": {
-            "title": "Chat Id",
-            "type": "string"
-          },
-          "message_id": {
-            "title": "Message Id",
-            "type": "integer"
-          },
-          "emoji": {
-            "default": "\ud83d\udc4d",
-            "title": "Emoji",
-            "type": "string"
-          },
-          "account": {
-            "default": "default",
-            "title": "Account",
-            "type": "string"
-          }
-        },
-        "required": [
-          "chat_id",
-          "message_id"
-        ],
-        "title": "telegram_react_to_messageArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "telegram_set_typing",
-      "description": "Simulate human presence in Telegram: 'typing', 'record-audio', 'upload-photo', 'upload-document'.\n    \n    Args:\n        chat_id: Target chat or user.\n        action: Presence action: 'typing', 'record-audio', 'upload-photo', 'upload-document'.\n        duration: Seconds to show status (default 3.0s).\n        account: Account identifier.",
-      "parameters": {
-        "properties": {
-          "chat_id": {
-            "title": "Chat Id",
-            "type": "string"
-          },
-          "action": {
-            "default": "typing",
-            "title": "Action",
-            "type": "string"
-          },
-          "duration": {
-            "default": 3.0,
-            "title": "Duration",
-            "type": "number"
-          },
-          "account": {
-            "default": "default",
-            "title": "Account",
-            "type": "string"
-          }
-        },
-        "required": [
-          "chat_id"
-        ],
-        "title": "telegram_set_typingArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "telegram_mark_read",
-      "description": "Mark incoming Telegram messages as read, triggering double ticks (seen) for the sender.\n    \n    Args:\n        chat_id: Target chat or user.\n        max_id: Optional message ID up to which to mark as read.\n        message_ids: Optional specific list of message IDs to mark as read.\n        account: Account identifier.",
-      "parameters": {
-        "properties": {
-          "chat_id": {
-            "title": "Chat Id",
-            "type": "string"
-          },
-          "max_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Max Id"
-          },
-          "message_ids": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "integer"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Message Ids"
-          },
-          "account": {
-            "default": "default",
-            "title": "Account",
-            "type": "string"
-          }
-        },
-        "required": [
-          "chat_id"
-        ],
-        "title": "telegram_mark_readArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "telegram_list_dialogs",
-      "description": "List Telegram conversations with powerful filters by type, title keyword, unread count, and forum topics.\n    \n    Args:\n        limit: Maximum number of dialogs to retrieve (default 50).\n        dialog_type: Filter by 'group', 'channel', 'direct' (DMs), 'forum', or 'bot'.\n        query: Search filter by title or group name (e.g. 'SSB', 'Marketing').\n        unread_only: If True, only returns dialogs with unread messages.\n        expand_topics: If True, expands community supergroups to include individual forum topics.\n        account: Account identifier.",
-      "parameters": {
-        "properties": {
-          "limit": {
-            "default": 50,
-            "title": "Limit",
-            "type": "integer"
-          },
-          "dialog_type": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Dialog Type"
-          },
-          "query": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Query"
-          },
-          "unread_only": {
-            "default": false,
-            "title": "Unread Only",
-            "type": "boolean"
-          },
-          "expand_topics": {
-            "default": false,
-            "title": "Expand Topics",
-            "type": "boolean"
-          },
-          "account": {
-            "default": "default",
-            "title": "Account",
-            "type": "string"
-          }
-        },
-        "title": "telegram_list_dialogsArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "telegram_get_history",
-      "description": "Retrieve message history from a Telegram chat with pagination.\n    \n    Args:\n        chat_id: Username (@username) or chat ID.\n        limit: Number of messages to retrieve (default 20).\n        offset_id: Message ID offset for backward pagination.\n        account: Account identifier.",
-      "parameters": {
-        "properties": {
-          "chat_id": {
-            "title": "Chat Id",
-            "type": "string"
-          },
-          "limit": {
-            "default": 20,
-            "title": "Limit",
-            "type": "integer"
-          },
-          "offset_id": {
-            "default": 0,
-            "title": "Offset Id",
-            "type": "integer"
-          },
-          "account": {
-            "default": "default",
-            "title": "Account",
-            "type": "string"
-          }
-        },
-        "required": [
-          "chat_id"
-        ],
-        "title": "telegram_get_historyArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "telegram_search_messages",
-      "description": "Search for messages containing a query keyword within a Telegram chat.\n    \n    Args:\n        chat_id: Target chat to search within.\n        query: Keyword or search phrase.\n        limit: Maximum results (default 20).\n        account: Account identifier.",
-      "parameters": {
-        "properties": {
-          "chat_id": {
-            "title": "Chat Id",
-            "type": "string"
-          },
-          "query": {
-            "title": "Query",
-            "type": "string"
-          },
-          "limit": {
-            "default": 20,
-            "title": "Limit",
-            "type": "integer"
-          },
-          "account": {
-            "default": "default",
-            "title": "Account",
-            "type": "string"
-          }
-        },
-        "required": [
-          "chat_id",
-          "query"
-        ],
-        "title": "telegram_search_messagesArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "telegram_forward_messages",
-      "description": "Forward one or more messages from one Telegram chat to another.\n    \n    Args:\n        from_chat: Source chat username or ID.\n        message_ids: List of message IDs to forward.\n        to_chat: Destination chat username or ID.\n        account: Account identifier.",
-      "parameters": {
-        "properties": {
-          "from_chat": {
-            "title": "From Chat",
-            "type": "string"
-          },
-          "message_ids": {
-            "items": {
-              "type": "integer"
-            },
-            "title": "Message Ids",
-            "type": "array"
-          },
-          "to_chat": {
-            "title": "To Chat",
-            "type": "string"
-          },
-          "account": {
-            "default": "default",
-            "title": "Account",
-            "type": "string"
-          }
-        },
-        "required": [
-          "from_chat",
-          "message_ids",
-          "to_chat"
-        ],
-        "title": "telegram_forward_messagesArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "telegram_delete_messages",
-      "description": "Delete messages from a Telegram chat.\n    \n    Args:\n        chat_id: Target chat username or ID.\n        message_ids: List of message IDs to delete.\n        revoke: If True, deletes for everyone; if False, deletes only for yourself.\n        account: Account identifier.",
-      "parameters": {
-        "properties": {
-          "chat_id": {
-            "title": "Chat Id",
-            "type": "string"
-          },
-          "message_ids": {
-            "items": {
-              "type": "integer"
-            },
-            "title": "Message Ids",
-            "type": "array"
-          },
-          "revoke": {
-            "default": true,
-            "title": "Revoke",
-            "type": "boolean"
-          },
-          "account": {
-            "default": "default",
-            "title": "Account",
-            "type": "string"
-          }
-        },
-        "required": [
-          "chat_id",
-          "message_ids"
-        ],
-        "title": "telegram_delete_messagesArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "telegram_pin_message",
-      "description": "Pin an important message in a Telegram group, channel, or supergroup.\n    \n    Args:\n        chat_id: Target chat username or ID.\n        message_id: ID of the message to pin.\n        notify: Whether to send silent notification or notify all members (default False).\n        account: Account identifier.",
-      "parameters": {
-        "properties": {
-          "chat_id": {
-            "title": "Chat Id",
-            "type": "string"
-          },
-          "message_id": {
-            "title": "Message Id",
-            "type": "integer"
-          },
-          "notify": {
-            "default": false,
-            "title": "Notify",
-            "type": "boolean"
-          },
-          "account": {
-            "default": "default",
-            "title": "Account",
-            "type": "string"
-          }
-        },
-        "required": [
-          "chat_id",
-          "message_id"
-        ],
-        "title": "telegram_pin_messageArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "telegram_unpin_message",
-      "description": "Unpin a message in a Telegram chat, or unpin all pinned messages if message_id is None.\n    \n    Args:\n        chat_id: Target chat username or ID.\n        message_id: Optional message ID to unpin. If None, unpins all pinned messages.\n        account: Account identifier.",
-      "parameters": {
-        "properties": {
-          "chat_id": {
-            "title": "Chat Id",
-            "type": "string"
-          },
-          "message_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Message Id"
-          },
-          "account": {
-            "default": "default",
-            "title": "Account",
-            "type": "string"
-          }
-        },
-        "required": [
-          "chat_id"
-        ],
-        "title": "telegram_unpin_messageArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "telegram_get_chat_info",
-      "description": "Inspect metadata, permissions, and participants count of a Telegram chat or group.\n    \n    Args:\n        chat_id: Target username (@username) or chat ID.\n        account: Account identifier.",
-      "parameters": {
-        "properties": {
-          "chat_id": {
-            "title": "Chat Id",
-            "type": "string"
-          },
-          "account": {
-            "default": "default",
-            "title": "Account",
-            "type": "string"
-          }
-        },
-        "required": [
-          "chat_id"
-        ],
-        "title": "telegram_get_chat_infoArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "telegram_create_group",
-      "description": "Create a new Telegram supergroup / community parent and invite initial users.\n    \n    Args:\n        title: Title/name of the new group.\n        users: Optional list of @usernames or phone numbers to invite.\n        account: Account identifier.",
-      "parameters": {
-        "properties": {
-          "title": {
-            "title": "Title",
-            "type": "string"
-          },
-          "users": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Users"
-          },
-          "account": {
-            "default": "default",
-            "title": "Account",
-            "type": "string"
-          }
-        },
-        "required": [
-          "title"
-        ],
-        "title": "telegram_create_groupArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "telegram_create_channel",
-      "description": "Create a public or private Telegram broadcast Channel (or supergroup if is_megagroup=True).\n    \n    Args:\n        title: Channel title.\n        about: Description or topic of the channel.\n        is_megagroup: If True, creates a supergroup; if False, creates a broadcast channel.\n        account: Account identifier.",
-      "parameters": {
-        "properties": {
-          "title": {
-            "title": "Title",
-            "type": "string"
-          },
-          "about": {
-            "default": "",
-            "title": "About",
-            "type": "string"
-          },
-          "is_megagroup": {
-            "default": false,
-            "title": "Is Megagroup",
-            "type": "boolean"
-          },
-          "account": {
-            "default": "default",
-            "title": "Account",
-            "type": "string"
-          }
-        },
-        "required": [
-          "title"
-        ],
-        "title": "telegram_create_channelArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "telegram_join_channel",
-      "description": "Join a public Telegram channel/group (@channel) or private invite link (t.me/+...).\n    \n    Args:\n        link_or_username: Public username (@channel) or invite link (t.me/+...).\n        account: Account identifier.",
-      "parameters": {
-        "properties": {
-          "link_or_username": {
-            "title": "Link Or Username",
-            "type": "string"
-          },
-          "account": {
-            "default": "default",
-            "title": "Account",
-            "type": "string"
-          }
-        },
-        "required": [
-          "link_or_username"
-        ],
-        "title": "telegram_join_channelArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
       "name": "telegram_add_participants",
       "description": "Add contacts or users to an existing group or channel.\n    \n    Args:\n        chat_id: Target chat ID or username.\n        users: List of @usernames or phone numbers to add.\n        account: Account identifier.",
       "parameters": {
@@ -663,41 +28,6 @@
           "users"
         ],
         "title": "telegram_add_participantsArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "telegram_manage_participants",
-      "description": "Manage group members: 'kick' (remove), 'ban' (blacklist), 'promote' (make admin), or 'demote'.\n    \n    Args:\n        chat_id: Target group ID or username.\n        user: Target user @username, phone number, or user ID.\n        action: 'kick', 'ban', 'promote', or 'demote'.\n        account: Account identifier.",
-      "parameters": {
-        "properties": {
-          "chat_id": {
-            "title": "Chat Id",
-            "type": "string"
-          },
-          "user": {
-            "title": "User",
-            "type": "string"
-          },
-          "action": {
-            "title": "Action",
-            "type": "string"
-          },
-          "account": {
-            "default": "default",
-            "title": "Account",
-            "type": "string"
-          }
-        },
-        "required": [
-          "chat_id",
-          "user",
-          "action"
-        ],
-        "title": "telegram_manage_participantsArguments",
         "type": "object"
       }
     }
@@ -747,12 +77,12 @@
   {
     "type": "function",
     "function": {
-      "name": "telegram_get_invite_link",
-      "description": "Retrieve or export public invite link (https://t.me/...) for a chat or channel.\n    \n    Args:\n        chat_id: Target chat ID or username.\n        account: Account identifier.",
+      "name": "telegram_block_user",
+      "description": "Block a user on Telegram to prevent incoming direct messages and calls.\n    \n    Args:\n        user_id: Username (@username), phone number, or numeric user ID to block.\n        account: Account identifier.",
       "parameters": {
         "properties": {
-          "chat_id": {
-            "title": "Chat Id",
+          "user_id": {
+            "title": "User Id",
             "type": "string"
           },
           "account": {
@@ -762,9 +92,9 @@
           }
         },
         "required": [
-          "chat_id"
+          "user_id"
         ],
-        "title": "telegram_get_invite_linkArguments",
+        "title": "telegram_block_userArguments",
         "type": "object"
       }
     }
@@ -772,176 +102,21 @@
   {
     "type": "function",
     "function": {
-      "name": "telegram_set_chat_title",
-      "description": "Change or rename a Telegram group or channel's subject/title.\n    \n    Args:\n        chat_id: Target chat ID or username.\n        title: New title string.\n        account: Account identifier.",
+      "name": "telegram_bot_pin_message",
+      "description": "Pin an official announcement message in a Telegram group/channel via the official Bot.\n    \n    Args:\n        chat_id: Target channel or group ID.\n        message_id: Message ID to pin.\n        notify: Whether to notify members.\n        bot_token: Optional bot token override.",
       "parameters": {
         "properties": {
           "chat_id": {
             "title": "Chat Id",
             "type": "string"
           },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          },
-          "account": {
-            "default": "default",
-            "title": "Account",
-            "type": "string"
-          }
-        },
-        "required": [
-          "chat_id",
-          "title"
-        ],
-        "title": "telegram_set_chat_titleArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "telegram_set_chat_topic",
-      "description": "Change or update a Telegram group or channel's description / about section.\n    \n    Args:\n        chat_id: Target chat ID or username.\n        topic: Description or about text.\n        account: Account identifier.",
-      "parameters": {
-        "properties": {
-          "chat_id": {
-            "title": "Chat Id",
-            "type": "string"
-          },
-          "topic": {
-            "title": "Topic",
-            "type": "string"
-          },
-          "account": {
-            "default": "default",
-            "title": "Account",
-            "type": "string"
-          }
-        },
-        "required": [
-          "chat_id",
-          "topic"
-        ],
-        "title": "telegram_set_chat_topicArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "telegram_set_chat_photo",
-      "description": "Update a group or channel's profile avatar/photo using a local image file.\n    \n    Args:\n        chat_id: Target chat ID or username.\n        photo_path: Local path to an image file (JPEG/PNG).\n        account: Account identifier.",
-      "parameters": {
-        "properties": {
-          "chat_id": {
-            "title": "Chat Id",
-            "type": "string"
-          },
-          "photo_path": {
-            "title": "Photo Path",
-            "type": "string"
-          },
-          "account": {
-            "default": "default",
-            "title": "Account",
-            "type": "string"
-          }
-        },
-        "required": [
-          "chat_id",
-          "photo_path"
-        ],
-        "title": "telegram_set_chat_photoArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "telegram_search_contacts",
-      "description": "Search Telegram global users and contacts by name or username.\n    \n    Args:\n        query: Name or username to search for.\n        limit: Maximum results (default 20).\n        account: Account identifier.",
-      "parameters": {
-        "properties": {
-          "query": {
-            "title": "Query",
-            "type": "string"
-          },
-          "limit": {
-            "default": 20,
-            "title": "Limit",
+          "message_id": {
+            "title": "Message Id",
             "type": "integer"
           },
-          "account": {
-            "default": "default",
-            "title": "Account",
-            "type": "string"
-          }
-        },
-        "required": [
-          "query"
-        ],
-        "title": "telegram_search_contactsArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "telegram_get_me",
-      "description": "Get current logged-in Telegram user account profile details.\n    \n    Args:\n        account: Account identifier.",
-      "parameters": {
-        "properties": {
-          "account": {
-            "default": "default",
-            "title": "Account",
-            "type": "string"
-          }
-        },
-        "title": "telegram_get_meArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "telegram_bot_send_post",
-      "description": "Broadcast an official managed announcement post using the official Bot (@SSBCoreAI_Defence_bot).\n    Bypasses user account limits and displays the official verified bot badge in public channels/supergroups.\n    \n    Args:\n        chat_id: Target username (e.g. '@ssbchannel'), numeric chat ID, or user ID.\n        text: Announcement text (supports HTML or Markdown).\n        parse_mode: 'HTML' (default) or 'Markdown'.\n        topic_id: Optional forum topic thread ID.\n        disable_preview: Disable web link previews.\n        bot_token: Optional bot token override.",
-      "parameters": {
-        "properties": {
-          "chat_id": {
-            "title": "Chat Id",
-            "type": "string"
-          },
-          "text": {
-            "title": "Text",
-            "type": "string"
-          },
-          "parse_mode": {
-            "default": "HTML",
-            "title": "Parse Mode",
-            "type": "string"
-          },
-          "topic_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Topic Id"
-          },
-          "disable_preview": {
-            "default": false,
-            "title": "Disable Preview",
+          "notify": {
+            "default": true,
+            "title": "Notify",
             "type": "boolean"
           },
           "bot_token": {
@@ -959,9 +134,9 @@
         },
         "required": [
           "chat_id",
-          "text"
+          "message_id"
         ],
-        "title": "telegram_bot_send_postArguments",
+        "title": "telegram_bot_pin_messageArguments",
         "type": "object"
       }
     }
@@ -1035,21 +210,38 @@
   {
     "type": "function",
     "function": {
-      "name": "telegram_bot_pin_message",
-      "description": "Pin an official announcement message in a Telegram group/channel via the official Bot.\n    \n    Args:\n        chat_id: Target channel or group ID.\n        message_id: Message ID to pin.\n        notify: Whether to notify members.\n        bot_token: Optional bot token override.",
+      "name": "telegram_bot_send_post",
+      "description": "Broadcast an official managed announcement post using the official Bot (@SSBCoreAI_Defence_bot).\n    Bypasses user account limits and displays the official verified bot badge in public channels/supergroups.\n    \n    Args:\n        chat_id: Target username (e.g. '@ssbchannel'), numeric chat ID, or user ID.\n        text: Announcement text (supports HTML or Markdown).\n        parse_mode: 'HTML' (default) or 'Markdown'.\n        topic_id: Optional forum topic thread ID.\n        disable_preview: Disable web link previews.\n        bot_token: Optional bot token override.",
       "parameters": {
         "properties": {
           "chat_id": {
             "title": "Chat Id",
             "type": "string"
           },
-          "message_id": {
-            "title": "Message Id",
-            "type": "integer"
+          "text": {
+            "title": "Text",
+            "type": "string"
           },
-          "notify": {
-            "default": true,
-            "title": "Notify",
+          "parse_mode": {
+            "default": "HTML",
+            "title": "Parse Mode",
+            "type": "string"
+          },
+          "topic_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Topic Id"
+          },
+          "disable_preview": {
+            "default": false,
+            "title": "Disable Preview",
             "type": "boolean"
           },
           "bot_token": {
@@ -1067,9 +259,9 @@
         },
         "required": [
           "chat_id",
-          "message_id"
+          "text"
         ],
-        "title": "telegram_bot_pin_messageArguments",
+        "title": "telegram_bot_send_postArguments",
         "type": "object"
       }
     }
@@ -1077,17 +269,34 @@
   {
     "type": "function",
     "function": {
-      "name": "telegram_get_accounts_status",
-      "description": "Check live connection and authorization status of user accounts and official Bot.\n    \n    Args:\n        account: Account identifier to inspect.",
+      "name": "telegram_create_channel",
+      "description": "Create a public or private Telegram broadcast Channel (or supergroup if is_megagroup=True).\n    \n    Args:\n        title: Channel title.\n        about: Description or topic of the channel.\n        is_megagroup: If True, creates a supergroup; if False, creates a broadcast channel.\n        account: Account identifier.",
       "parameters": {
         "properties": {
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "about": {
+            "default": "",
+            "title": "About",
+            "type": "string"
+          },
+          "is_megagroup": {
+            "default": false,
+            "title": "Is Megagroup",
+            "type": "boolean"
+          },
           "account": {
             "default": "default",
             "title": "Account",
             "type": "string"
           }
         },
-        "title": "telegram_get_accounts_statusArguments",
+        "required": [
+          "title"
+        ],
+        "title": "telegram_create_channelArguments",
         "type": "object"
       }
     }
@@ -1095,29 +304,41 @@
   {
     "type": "function",
     "function": {
-      "name": "telegram_download_media",
-      "description": "Download photo, video, audio voice note, or document from a Telegram message to local disk.\n    \n    Args:\n        chat_id: Target chat or user.\n        message_id: ID of the message containing media.\n        output_dir: Optional custom directory to save media file.\n        account: Account identifier.",
+      "name": "telegram_create_forum_topic",
+      "description": "Create a new discussion forum topic thread in a Telegram supergroup with topics enabled.\n    \n    Args:\n        chat_id: Supergroup @username or numeric channel ID.\n        title: Title/name of the new forum topic.\n        icon_color: Optional RGB color integer for the topic icon.\n        icon_emoji_id: Optional custom emoji document ID for the topic icon.\n        account: Account identifier.",
       "parameters": {
         "properties": {
           "chat_id": {
             "title": "Chat Id",
             "type": "string"
           },
-          "message_id": {
-            "title": "Message Id",
-            "type": "integer"
+          "title": {
+            "title": "Title",
+            "type": "string"
           },
-          "output_dir": {
+          "icon_color": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "integer"
               },
               {
                 "type": "null"
               }
             ],
             "default": null,
-            "title": "Output Dir"
+            "title": "Icon Color"
+          },
+          "icon_emoji_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Icon Emoji Id"
           },
           "account": {
             "default": "default",
@@ -1127,9 +348,49 @@
         },
         "required": [
           "chat_id",
-          "message_id"
+          "title"
         ],
-        "title": "telegram_download_mediaArguments",
+        "title": "telegram_create_forum_topicArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "telegram_create_group",
+      "description": "Create a new Telegram supergroup / community parent and invite initial users.\n    \n    Args:\n        title: Title/name of the new group.\n        users: Optional list of @usernames or phone numbers to invite.\n        account: Account identifier.",
+      "parameters": {
+        "properties": {
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "users": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Users"
+          },
+          "account": {
+            "default": "default",
+            "title": "Account",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "title": "telegram_create_groupArguments",
         "type": "object"
       }
     }
@@ -1221,6 +482,388 @@
   {
     "type": "function",
     "function": {
+      "name": "telegram_delete_messages",
+      "description": "Delete messages from a Telegram chat.\n    \n    Args:\n        chat_id: Target chat username or ID.\n        message_ids: List of message IDs to delete.\n        revoke: If True, deletes for everyone; if False, deletes only for yourself.\n        account: Account identifier.",
+      "parameters": {
+        "properties": {
+          "chat_id": {
+            "title": "Chat Id",
+            "type": "string"
+          },
+          "message_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Message Ids",
+            "type": "array"
+          },
+          "revoke": {
+            "default": true,
+            "title": "Revoke",
+            "type": "boolean"
+          },
+          "account": {
+            "default": "default",
+            "title": "Account",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chat_id",
+          "message_ids"
+        ],
+        "title": "telegram_delete_messagesArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "telegram_download_media",
+      "description": "Download photo, video, audio voice note, or document from a Telegram message to local disk.\n    \n    Args:\n        chat_id: Target chat or user.\n        message_id: ID of the message containing media.\n        output_dir: Optional custom directory to save media file.\n        account: Account identifier.",
+      "parameters": {
+        "properties": {
+          "chat_id": {
+            "title": "Chat Id",
+            "type": "string"
+          },
+          "message_id": {
+            "title": "Message Id",
+            "type": "integer"
+          },
+          "output_dir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Output Dir"
+          },
+          "account": {
+            "default": "default",
+            "title": "Account",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chat_id",
+          "message_id"
+        ],
+        "title": "telegram_download_mediaArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "telegram_edit_forum_topic",
+      "description": "Edit, rename, or close/reopen a forum topic thread in a Telegram supergroup.\n    \n    Args:\n        chat_id: Supergroup @username or numeric channel ID.\n        topic_id: Numeric ID of the forum topic thread.\n        title: Optional new title for the topic.\n        icon_emoji_id: Optional custom emoji document ID.\n        closed: Set to True to close/lock the topic thread, or False to reopen it.\n        account: Account identifier.",
+      "parameters": {
+        "properties": {
+          "chat_id": {
+            "title": "Chat Id",
+            "type": "string"
+          },
+          "topic_id": {
+            "title": "Topic Id",
+            "type": "integer"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Title"
+          },
+          "icon_emoji_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Icon Emoji Id"
+          },
+          "closed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Closed"
+          },
+          "account": {
+            "default": "default",
+            "title": "Account",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chat_id",
+          "topic_id"
+        ],
+        "title": "telegram_edit_forum_topicArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "telegram_edit_message",
+      "description": "Edit the text of an existing message sent by this account in a Telegram chat.\n    \n    Args:\n        chat_id: Chat username (@username) or chat ID.\n        message_id: Numeric message ID to edit.\n        text: New updated message text (Markdown or plain text).\n        account: Account identifier.",
+      "parameters": {
+        "properties": {
+          "chat_id": {
+            "title": "Chat Id",
+            "type": "string"
+          },
+          "message_id": {
+            "title": "Message Id",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "account": {
+            "default": "default",
+            "title": "Account",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chat_id",
+          "message_id",
+          "text"
+        ],
+        "title": "telegram_edit_messageArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "telegram_forward_messages",
+      "description": "Forward one or more messages from one Telegram chat to another.\n    \n    Args:\n        from_chat: Source chat username or ID.\n        message_ids: List of message IDs to forward.\n        to_chat: Destination chat username or ID.\n        account: Account identifier.",
+      "parameters": {
+        "properties": {
+          "from_chat": {
+            "title": "From Chat",
+            "type": "string"
+          },
+          "message_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Message Ids",
+            "type": "array"
+          },
+          "to_chat": {
+            "title": "To Chat",
+            "type": "string"
+          },
+          "account": {
+            "default": "default",
+            "title": "Account",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from_chat",
+          "message_ids",
+          "to_chat"
+        ],
+        "title": "telegram_forward_messagesArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "telegram_get_accounts_status",
+      "description": "Check live connection and authorization status of user accounts and official Bot.\n    \n    Args:\n        account: Account identifier to inspect.",
+      "parameters": {
+        "properties": {
+          "account": {
+            "default": "default",
+            "title": "Account",
+            "type": "string"
+          }
+        },
+        "title": "telegram_get_accounts_statusArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "telegram_get_chat_info",
+      "description": "Inspect metadata, permissions, and participants count of a Telegram chat or group.\n    \n    Args:\n        chat_id: Target username (@username) or chat ID.\n        account: Account identifier.",
+      "parameters": {
+        "properties": {
+          "chat_id": {
+            "title": "Chat Id",
+            "type": "string"
+          },
+          "account": {
+            "default": "default",
+            "title": "Account",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chat_id"
+        ],
+        "title": "telegram_get_chat_infoArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "telegram_get_forum_topics",
+      "description": "List forum topic threads in a Telegram supergroup with search query and pagination.\n    \n    Args:\n        chat_id: Supergroup @username or numeric channel ID.\n        query: Optional search keyword to filter topic titles.\n        limit: Maximum number of topics to retrieve (default: 20).\n        account: Account identifier.",
+      "parameters": {
+        "properties": {
+          "chat_id": {
+            "title": "Chat Id",
+            "type": "string"
+          },
+          "query": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Query"
+          },
+          "limit": {
+            "default": 20,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "account": {
+            "default": "default",
+            "title": "Account",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chat_id"
+        ],
+        "title": "telegram_get_forum_topicsArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "telegram_get_history",
+      "description": "Retrieve message history from a Telegram chat with pagination.\n    \n    Args:\n        chat_id: Username (@username) or chat ID.\n        limit: Number of messages to retrieve (default 20).\n        offset_id: Message ID offset for backward pagination.\n        account: Account identifier.",
+      "parameters": {
+        "properties": {
+          "chat_id": {
+            "title": "Chat Id",
+            "type": "string"
+          },
+          "limit": {
+            "default": 20,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset_id": {
+            "default": 0,
+            "title": "Offset Id",
+            "type": "integer"
+          },
+          "account": {
+            "default": "default",
+            "title": "Account",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chat_id"
+        ],
+        "title": "telegram_get_historyArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "telegram_get_invite_link",
+      "description": "Retrieve or export public invite link (https://t.me/...) for a chat or channel.\n    \n    Args:\n        chat_id: Target chat ID or username.\n        account: Account identifier.",
+      "parameters": {
+        "properties": {
+          "chat_id": {
+            "title": "Chat Id",
+            "type": "string"
+          },
+          "account": {
+            "default": "default",
+            "title": "Account",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chat_id"
+        ],
+        "title": "telegram_get_invite_linkArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "telegram_get_me",
+      "description": "Get current logged-in Telegram user account profile details.\n    \n    Args:\n        account: Account identifier.",
+      "parameters": {
+        "properties": {
+          "account": {
+            "default": "default",
+            "title": "Account",
+            "type": "string"
+          }
+        },
+        "title": "telegram_get_meArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
       "name": "telegram_get_user_profile",
       "description": "Retrieve full user profile including bio/about, common groups count, username, and identity.\n    \n    Args:\n        user_id: Username (@username), phone number, or numeric user ID.\n        account: Account identifier.",
       "parameters": {
@@ -1246,19 +889,1153 @@
   {
     "type": "function",
     "function": {
-      "name": "whatsapp_search_contacts",
-      "description": "Search WhatsApp contacts by name or phone number.\n    \n    Args:\n        query: Search term to match against contact names or phone numbers",
+      "name": "telegram_join_channel",
+      "description": "Join a public Telegram channel/group (@channel) or private invite link (t.me/+...).\n    \n    Args:\n        link_or_username: Public username (@channel) or invite link (t.me/+...).\n        account: Account identifier.",
+      "parameters": {
+        "properties": {
+          "link_or_username": {
+            "title": "Link Or Username",
+            "type": "string"
+          },
+          "account": {
+            "default": "default",
+            "title": "Account",
+            "type": "string"
+          }
+        },
+        "required": [
+          "link_or_username"
+        ],
+        "title": "telegram_join_channelArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "telegram_leave_chat",
+      "description": "Leave a Telegram group, supergroup, or channel.\n    \n    Args:\n        chat_id: Group, supergroup, or channel @username or ID to leave.\n        account: Account identifier.",
+      "parameters": {
+        "properties": {
+          "chat_id": {
+            "title": "Chat Id",
+            "type": "string"
+          },
+          "account": {
+            "default": "default",
+            "title": "Account",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chat_id"
+        ],
+        "title": "telegram_leave_chatArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "telegram_list_dialogs",
+      "description": "List Telegram conversations with powerful filters by type, title keyword, unread count, and forum topics.\n    \n    Args:\n        limit: Maximum number of dialogs to retrieve (default 50).\n        dialog_type: Filter by 'group', 'channel', 'direct' (DMs), 'forum', or 'bot'.\n        query: Search filter by title or group name (e.g. 'SSB', 'Marketing').\n        unread_only: If True, only returns dialogs with unread messages.\n        expand_topics: If True, expands community supergroups to include individual forum topics.\n        account: Account identifier.",
+      "parameters": {
+        "properties": {
+          "limit": {
+            "default": 50,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "dialog_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Dialog Type"
+          },
+          "query": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Query"
+          },
+          "unread_only": {
+            "default": false,
+            "title": "Unread Only",
+            "type": "boolean"
+          },
+          "expand_topics": {
+            "default": false,
+            "title": "Expand Topics",
+            "type": "boolean"
+          },
+          "account": {
+            "default": "default",
+            "title": "Account",
+            "type": "string"
+          }
+        },
+        "title": "telegram_list_dialogsArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "telegram_manage_participants",
+      "description": "Manage group members: 'kick' (remove), 'ban' (blacklist), 'promote' (make admin), or 'demote'.\n    \n    Args:\n        chat_id: Target group ID or username.\n        user: Target user @username, phone number, or user ID.\n        action: 'kick', 'ban', 'promote', or 'demote'.\n        account: Account identifier.",
+      "parameters": {
+        "properties": {
+          "chat_id": {
+            "title": "Chat Id",
+            "type": "string"
+          },
+          "user": {
+            "title": "User",
+            "type": "string"
+          },
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "account": {
+            "default": "default",
+            "title": "Account",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chat_id",
+          "user",
+          "action"
+        ],
+        "title": "telegram_manage_participantsArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "telegram_mark_read",
+      "description": "Mark incoming Telegram messages as read, triggering double ticks (seen) for the sender.\n    \n    Args:\n        chat_id: Target chat or user.\n        max_id: Optional message ID up to which to mark as read.\n        message_ids: Optional specific list of message IDs to mark as read.\n        account: Account identifier.",
+      "parameters": {
+        "properties": {
+          "chat_id": {
+            "title": "Chat Id",
+            "type": "string"
+          },
+          "max_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Max Id"
+          },
+          "message_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Message Ids"
+          },
+          "account": {
+            "default": "default",
+            "title": "Account",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chat_id"
+        ],
+        "title": "telegram_mark_readArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "telegram_mute_chat",
+      "description": "Mute notification alerts from a Telegram group, channel, or direct message chat.\n    \n    Args:\n        chat_id: Chat @username or ID to mute.\n        mute_minutes: Number of minutes to mute (e.g. 60 for 1 hour, 480 for 8 hours).\n        mute_forever: Set to True to permanently silence notifications.\n        account: Account identifier.",
+      "parameters": {
+        "properties": {
+          "chat_id": {
+            "title": "Chat Id",
+            "type": "string"
+          },
+          "mute_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Mute Minutes"
+          },
+          "mute_forever": {
+            "default": false,
+            "title": "Mute Forever",
+            "type": "boolean"
+          },
+          "account": {
+            "default": "default",
+            "title": "Account",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chat_id"
+        ],
+        "title": "telegram_mute_chatArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "telegram_pin_message",
+      "description": "Pin an important message in a Telegram group, channel, or supergroup.\n    \n    Args:\n        chat_id: Target chat username or ID.\n        message_id: ID of the message to pin.\n        notify: Whether to send silent notification or notify all members (default False).\n        account: Account identifier.",
+      "parameters": {
+        "properties": {
+          "chat_id": {
+            "title": "Chat Id",
+            "type": "string"
+          },
+          "message_id": {
+            "title": "Message Id",
+            "type": "integer"
+          },
+          "notify": {
+            "default": false,
+            "title": "Notify",
+            "type": "boolean"
+          },
+          "account": {
+            "default": "default",
+            "title": "Account",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chat_id",
+          "message_id"
+        ],
+        "title": "telegram_pin_messageArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "telegram_react_to_message",
+      "description": "React with an emoji (e.g. 👍, ❤️, 🔥, 🚀, 👏) to any Telegram message, or pass emoji='' to remove.\n    \n    Args:\n        chat_id: Target chat username or numeric ID.\n        message_id: ID of the message to react to.\n        emoji: Emoji string (e.g. '👍', '❤️', '🔥') or empty string '' to remove reaction.\n        account: Account identifier.",
+      "parameters": {
+        "properties": {
+          "chat_id": {
+            "title": "Chat Id",
+            "type": "string"
+          },
+          "message_id": {
+            "title": "Message Id",
+            "type": "integer"
+          },
+          "emoji": {
+            "default": "👍",
+            "title": "Emoji",
+            "type": "string"
+          },
+          "account": {
+            "default": "default",
+            "title": "Account",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chat_id",
+          "message_id"
+        ],
+        "title": "telegram_react_to_messageArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "telegram_search_contacts",
+      "description": "Search Telegram global users and contacts by name or username.\n    \n    Args:\n        query: Name or username to search for.\n        limit: Maximum results (default 20).\n        account: Account identifier.",
       "parameters": {
         "properties": {
           "query": {
             "title": "Query",
+            "type": "string"
+          },
+          "limit": {
+            "default": 20,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "account": {
+            "default": "default",
+            "title": "Account",
             "type": "string"
           }
         },
         "required": [
           "query"
         ],
-        "title": "search_contactsArguments",
+        "title": "telegram_search_contactsArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "telegram_search_messages",
+      "description": "Search for messages containing a query keyword within a Telegram chat.\n    \n    Args:\n        chat_id: Target chat to search within.\n        query: Keyword or search phrase.\n        limit: Maximum results (default 20).\n        account: Account identifier.",
+      "parameters": {
+        "properties": {
+          "chat_id": {
+            "title": "Chat Id",
+            "type": "string"
+          },
+          "query": {
+            "title": "Query",
+            "type": "string"
+          },
+          "limit": {
+            "default": 20,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "account": {
+            "default": "default",
+            "title": "Account",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chat_id",
+          "query"
+        ],
+        "title": "telegram_search_messagesArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "telegram_send_file",
+      "description": "Send an image, PDF document, voice audio, or file attachment to a Telegram chat with caption.\n    \n    Args:\n        chat_id: Recipient username, phone number, or chat ID.\n        file_path: Local absolute or relative path to the file.\n        caption: Optional text caption for the file.\n        topic_id: Optional forum topic thread ID.\n        account: Account identifier.",
+      "parameters": {
+        "properties": {
+          "chat_id": {
+            "title": "Chat Id",
+            "type": "string"
+          },
+          "file_path": {
+            "title": "File Path",
+            "type": "string"
+          },
+          "caption": {
+            "default": "",
+            "title": "Caption",
+            "type": "string"
+          },
+          "topic_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Topic Id"
+          },
+          "account": {
+            "default": "default",
+            "title": "Account",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chat_id",
+          "file_path"
+        ],
+        "title": "telegram_send_fileArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "telegram_send_message",
+      "description": "Send a message on Telegram to a @username, phone number, chat ID, or forum topic.\n    \n    Args:\n        target: Recipient @username, phone number (+91...), or numeric chat/channel ID.\n        text: Message content (Markdown or plain text).\n        reply_to_msg_id: Optional message ID to reply directly to.\n        topic_id: Optional topic ID if sending to a forum supergroup.\n        typing_delay: Optional delay in seconds simulating typing presence (default: random 10-20s). Pass 0 to send instantly.\n        account: Account identifier (e.g. 'default', 'account_1', 'account_2').",
+      "parameters": {
+        "properties": {
+          "target": {
+            "title": "Target",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "reply_to_msg_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Reply To Msg Id"
+          },
+          "topic_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Topic Id"
+          },
+          "typing_delay": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Typing Delay"
+          },
+          "account": {
+            "default": "default",
+            "title": "Account",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target",
+          "text"
+        ],
+        "title": "telegram_send_messageArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "telegram_set_chat_photo",
+      "description": "Update a group or channel's profile avatar/photo using a local image file.\n    \n    Args:\n        chat_id: Target chat ID or username.\n        photo_path: Local path to an image file (JPEG/PNG).\n        account: Account identifier.",
+      "parameters": {
+        "properties": {
+          "chat_id": {
+            "title": "Chat Id",
+            "type": "string"
+          },
+          "photo_path": {
+            "title": "Photo Path",
+            "type": "string"
+          },
+          "account": {
+            "default": "default",
+            "title": "Account",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chat_id",
+          "photo_path"
+        ],
+        "title": "telegram_set_chat_photoArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "telegram_set_chat_title",
+      "description": "Change or rename a Telegram group or channel's subject/title.\n    \n    Args:\n        chat_id: Target chat ID or username.\n        title: New title string.\n        account: Account identifier.",
+      "parameters": {
+        "properties": {
+          "chat_id": {
+            "title": "Chat Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "account": {
+            "default": "default",
+            "title": "Account",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chat_id",
+          "title"
+        ],
+        "title": "telegram_set_chat_titleArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "telegram_set_chat_topic",
+      "description": "Change or update a Telegram group or channel's description / about section.\n    \n    Args:\n        chat_id: Target chat ID or username.\n        topic: Description or about text.\n        account: Account identifier.",
+      "parameters": {
+        "properties": {
+          "chat_id": {
+            "title": "Chat Id",
+            "type": "string"
+          },
+          "topic": {
+            "title": "Topic",
+            "type": "string"
+          },
+          "account": {
+            "default": "default",
+            "title": "Account",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chat_id",
+          "topic"
+        ],
+        "title": "telegram_set_chat_topicArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "telegram_set_typing",
+      "description": "Simulate human presence in Telegram: 'typing', 'record-audio', 'upload-photo', 'upload-document'.\n    \n    Args:\n        chat_id: Target chat or user.\n        action: Presence action: 'typing', 'record-audio', 'upload-photo', 'upload-document'.\n        duration: Seconds to show status (default 3.0s).\n        account: Account identifier.",
+      "parameters": {
+        "properties": {
+          "chat_id": {
+            "title": "Chat Id",
+            "type": "string"
+          },
+          "action": {
+            "default": "typing",
+            "title": "Action",
+            "type": "string"
+          },
+          "duration": {
+            "default": 3.0,
+            "title": "Duration",
+            "type": "number"
+          },
+          "account": {
+            "default": "default",
+            "title": "Account",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chat_id"
+        ],
+        "title": "telegram_set_typingArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "telegram_unblock_user",
+      "description": "Unblock a previously blocked user on Telegram.\n    \n    Args:\n        user_id: Username (@username), phone number, or numeric user ID to unblock.\n        account: Account identifier.",
+      "parameters": {
+        "properties": {
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          },
+          "account": {
+            "default": "default",
+            "title": "Account",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id"
+        ],
+        "title": "telegram_unblock_userArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "telegram_unmute_chat",
+      "description": "Unmute notification alerts from a previously muted Telegram chat.\n    \n    Args:\n        chat_id: Chat @username or ID to unmute.\n        account: Account identifier.",
+      "parameters": {
+        "properties": {
+          "chat_id": {
+            "title": "Chat Id",
+            "type": "string"
+          },
+          "account": {
+            "default": "default",
+            "title": "Account",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chat_id"
+        ],
+        "title": "telegram_unmute_chatArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "telegram_unpin_message",
+      "description": "Unpin a message in a Telegram chat, or unpin all pinned messages if message_id is None.\n    \n    Args:\n        chat_id: Target chat username or ID.\n        message_id: Optional message ID to unpin. If None, unpins all pinned messages.\n        account: Account identifier.",
+      "parameters": {
+        "properties": {
+          "chat_id": {
+            "title": "Chat Id",
+            "type": "string"
+          },
+          "message_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Message Id"
+          },
+          "account": {
+            "default": "default",
+            "title": "Account",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chat_id"
+        ],
+        "title": "telegram_unpin_messageArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "whatsapp_ban_and_clean_spammer",
+      "description": "1-Click Moderation: Delete message for everyone, kick spammer from group, and block them.",
+      "parameters": {
+        "properties": {
+          "group_jid": {
+            "title": "Group Jid",
+            "type": "string"
+          },
+          "spammer_jid": {
+            "title": "Spammer Jid",
+            "type": "string"
+          },
+          "message_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Message Id"
+          },
+          "block": {
+            "default": true,
+            "title": "Block",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "group_jid",
+          "spammer_jid"
+        ],
+        "title": "ban_and_clean_spammerArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "whatsapp_block_contact",
+      "description": "Block or unblock a WhatsApp contact.",
+      "parameters": {
+        "properties": {
+          "jid": {
+            "title": "Jid",
+            "type": "string"
+          },
+          "action": {
+            "default": "block",
+            "title": "Action",
+            "type": "string"
+          }
+        },
+        "required": [
+          "jid"
+        ],
+        "title": "block_contactArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "whatsapp_create_group",
+      "description": "Create a new WhatsApp Group or Community with initial participants.",
+      "parameters": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "participants": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Participants"
+          },
+          "is_community": {
+            "default": false,
+            "title": "Is Community",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "create_groupArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "whatsapp_delete_message",
+      "description": "Revoke / delete a message for everyone in a WhatsApp group, channel, or direct chat.",
+      "parameters": {
+        "properties": {
+          "chat_jid": {
+            "title": "Chat Jid",
+            "type": "string"
+          },
+          "message_id": {
+            "title": "Message Id",
+            "type": "string"
+          },
+          "sender_jid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sender Jid"
+          }
+        },
+        "required": [
+          "chat_jid",
+          "message_id"
+        ],
+        "title": "delete_messageArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "whatsapp_download_media",
+      "description": "Download media from a WhatsApp message and get the local file path.\n    \n    Args:\n        message_id: The ID of the message containing the media\n        chat_jid: The JID of the chat containing the message\n    \n    Returns:\n        A dictionary containing success status, a status message, and the file path if successful",
+      "parameters": {
+        "properties": {
+          "message_id": {
+            "title": "Message Id",
+            "type": "string"
+          },
+          "chat_jid": {
+            "title": "Chat Jid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message_id",
+          "chat_jid"
+        ],
+        "title": "download_mediaArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "whatsapp_extract_group_contacts",
+      "description": "Extract and clean all contact phone numbers from a WhatsApp group.",
+      "parameters": {
+        "properties": {
+          "group_jid": {
+            "title": "Group Jid",
+            "type": "string"
+          },
+          "include_admins_only": {
+            "default": false,
+            "title": "Include Admins Only",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "group_jid"
+        ],
+        "title": "extract_group_contactsArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "whatsapp_get_auth_status",
+      "description": "Check WhatsApp bridge connection and login authentication status.",
+      "parameters": {
+        "properties": {},
+        "title": "get_auth_statusArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "whatsapp_get_chat",
+      "description": "Get WhatsApp chat metadata by JID.\n    \n    Args:\n        chat_jid: The JID of the chat to retrieve\n        include_last_message: Whether to include the last message (default True)",
+      "parameters": {
+        "properties": {
+          "chat_jid": {
+            "title": "Chat Jid",
+            "type": "string"
+          },
+          "include_last_message": {
+            "default": true,
+            "title": "Include Last Message",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "chat_jid"
+        ],
+        "title": "get_chatArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "whatsapp_get_contact_chats",
+      "description": "Get all WhatsApp chats involving the contact.\n    \n    Args:\n        jid: The contact's JID to search for\n        limit: Maximum number of chats to return (default 20)\n        page: Page number for pagination (default 0)",
+      "parameters": {
+        "properties": {
+          "jid": {
+            "title": "Jid",
+            "type": "string"
+          },
+          "limit": {
+            "default": 20,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "page": {
+            "default": 0,
+            "title": "Page",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "jid"
+        ],
+        "title": "get_contact_chatsArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "whatsapp_get_direct_chat_by_contact",
+      "description": "Get WhatsApp chat metadata by sender phone number.\n    \n    Args:\n        sender_phone_number: The phone number to search for",
+      "parameters": {
+        "properties": {
+          "sender_phone_number": {
+            "title": "Sender Phone Number",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sender_phone_number"
+        ],
+        "title": "get_direct_chat_by_contactArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "whatsapp_get_group_info",
+      "description": "Get metadata and list of all participants, admins, and phone numbers for a WhatsApp group.",
+      "parameters": {
+        "properties": {
+          "group_jid": {
+            "title": "Group Jid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "group_jid"
+        ],
+        "title": "get_group_infoArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "whatsapp_get_group_invite_link",
+      "description": "Retrieve or reset the official WhatsApp invite link (https://chat.whatsapp.com/...) for a group.",
+      "parameters": {
+        "properties": {
+          "group_jid": {
+            "title": "Group Jid",
+            "type": "string"
+          },
+          "reset": {
+            "default": false,
+            "title": "Reset",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "group_jid"
+        ],
+        "title": "get_group_invite_linkArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "whatsapp_get_last_interaction",
+      "description": "Get most recent WhatsApp message involving the contact.\n    \n    Args:\n        jid: The JID of the contact to search for",
+      "parameters": {
+        "properties": {
+          "jid": {
+            "title": "Jid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "jid"
+        ],
+        "title": "get_last_interactionArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "whatsapp_get_message_context",
+      "description": "Get context around a specific WhatsApp message.\n    \n    Args:\n        message_id: The ID of the message to get context for\n        before: Number of messages to include before the target message (default 5)\n        after: Number of messages to include after the target message (default 5)",
+      "parameters": {
+        "properties": {
+          "message_id": {
+            "title": "Message Id",
+            "type": "string"
+          },
+          "before": {
+            "default": 5,
+            "title": "Before",
+            "type": "integer"
+          },
+          "after": {
+            "default": 5,
+            "title": "After",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "message_id"
+        ],
+        "title": "get_message_contextArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "whatsapp_link_group_to_community",
+      "description": "Link an existing group into a WhatsApp Community parent.",
+      "parameters": {
+        "properties": {
+          "community_jid": {
+            "title": "Community Jid",
+            "type": "string"
+          },
+          "group_jid": {
+            "title": "Group Jid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "community_jid",
+          "group_jid"
+        ],
+        "title": "link_group_to_communityArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "whatsapp_list_channels",
+      "description": "List WhatsApp Channels / Newsletters the account owns or follows.",
+      "parameters": {
+        "properties": {},
+        "title": "list_channelsArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "whatsapp_list_chats",
+      "description": "Get WhatsApp chats matching specified criteria.\n    \n    Args:\n        query: Optional search term to filter chats by name or JID\n        limit: Maximum number of chats to return (default 20)\n        page: Page number for pagination (default 0)\n        include_last_message: Whether to include the last message in each chat (default True)\n        sort_by: Field to sort results by, either \"last_active\" or \"name\" (default \"last_active\")",
+      "parameters": {
+        "properties": {
+          "query": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Query"
+          },
+          "limit": {
+            "default": 20,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "page": {
+            "default": 0,
+            "title": "Page",
+            "type": "integer"
+          },
+          "include_last_message": {
+            "default": true,
+            "title": "Include Last Message",
+            "type": "boolean"
+          },
+          "sort_by": {
+            "default": "last_active",
+            "title": "Sort By",
+            "type": "string"
+          }
+        },
+        "title": "list_chatsArguments",
         "type": "object"
       }
     }
@@ -1364,11 +2141,19 @@
   {
     "type": "function",
     "function": {
-      "name": "whatsapp_list_chats",
-      "description": "Get WhatsApp chats matching specified criteria.\n    \n    Args:\n        query: Optional search term to filter chats by name or JID\n        limit: Maximum number of chats to return (default 20)\n        page: Page number for pagination (default 0)\n        include_last_message: Whether to include the last message in each chat (default True)\n        sort_by: Field to sort results by, either \"last_active\" or \"name\" (default \"last_active\")",
+      "name": "whatsapp_mark_as_read",
+      "description": "Mark a message as read in WhatsApp, sending read receipts (double blue ticks).\n    \n    Args:\n        chat_jid: The JID of the chat containing the message (e.g. '1234567890@s.whatsapp.net' or group JID).\n        message_id: The ID of the message to mark as read.\n        sender: Optional sender JID for group messages.",
       "parameters": {
         "properties": {
-          "query": {
+          "chat_jid": {
+            "title": "Chat Jid",
+            "type": "string"
+          },
+          "message_id": {
+            "title": "Message Id",
+            "type": "string"
+          },
+          "sender": {
             "anyOf": [
               {
                 "type": "string"
@@ -1378,30 +2163,14 @@
               }
             ],
             "default": null,
-            "title": "Query"
-          },
-          "limit": {
-            "default": 20,
-            "title": "Limit",
-            "type": "integer"
-          },
-          "page": {
-            "default": 0,
-            "title": "Page",
-            "type": "integer"
-          },
-          "include_last_message": {
-            "default": true,
-            "title": "Include Last Message",
-            "type": "boolean"
-          },
-          "sort_by": {
-            "default": "last_active",
-            "title": "Sort By",
-            "type": "string"
+            "title": "Sender"
           }
         },
-        "title": "list_chatsArguments",
+        "required": [
+          "chat_jid",
+          "message_id"
+        ],
+        "title": "mark_as_readArguments",
         "type": "object"
       }
     }
@@ -1409,124 +2178,176 @@
   {
     "type": "function",
     "function": {
-      "name": "whatsapp_get_chat",
-      "description": "Get WhatsApp chat metadata by JID.\n    \n    Args:\n        chat_jid: The JID of the chat to retrieve\n        include_last_message: Whether to include the last message (default True)",
+      "name": "whatsapp_post_status",
+      "description": "Post an announcement or photo to WhatsApp Status (Stories).",
+      "parameters": {
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "media_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Media Path"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "post_statusArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "whatsapp_react_to_message",
+      "description": "React with emoji (or remove emoji with '') to any WhatsApp message.",
       "parameters": {
         "properties": {
           "chat_jid": {
             "title": "Chat Jid",
             "type": "string"
           },
-          "include_last_message": {
-            "default": true,
-            "title": "Include Last Message",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "chat_jid"
-        ],
-        "title": "get_chatArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "whatsapp_get_direct_chat_by_contact",
-      "description": "Get WhatsApp chat metadata by sender phone number.\n    \n    Args:\n        sender_phone_number: The phone number to search for",
-      "parameters": {
-        "properties": {
-          "sender_phone_number": {
-            "title": "Sender Phone Number",
-            "type": "string"
-          }
-        },
-        "required": [
-          "sender_phone_number"
-        ],
-        "title": "get_direct_chat_by_contactArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "whatsapp_get_contact_chats",
-      "description": "Get all WhatsApp chats involving the contact.\n    \n    Args:\n        jid: The contact's JID to search for\n        limit: Maximum number of chats to return (default 20)\n        page: Page number for pagination (default 0)",
-      "parameters": {
-        "properties": {
-          "jid": {
-            "title": "Jid",
-            "type": "string"
-          },
-          "limit": {
-            "default": 20,
-            "title": "Limit",
-            "type": "integer"
-          },
-          "page": {
-            "default": 0,
-            "title": "Page",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "jid"
-        ],
-        "title": "get_contact_chatsArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "whatsapp_get_last_interaction",
-      "description": "Get most recent WhatsApp message involving the contact.\n    \n    Args:\n        jid: The JID of the contact to search for",
-      "parameters": {
-        "properties": {
-          "jid": {
-            "title": "Jid",
-            "type": "string"
-          }
-        },
-        "required": [
-          "jid"
-        ],
-        "title": "get_last_interactionArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "whatsapp_get_message_context",
-      "description": "Get context around a specific WhatsApp message.\n    \n    Args:\n        message_id: The ID of the message to get context for\n        before: Number of messages to include before the target message (default 5)\n        after: Number of messages to include after the target message (default 5)",
-      "parameters": {
-        "properties": {
           "message_id": {
             "title": "Message Id",
             "type": "string"
           },
-          "before": {
-            "default": 5,
-            "title": "Before",
-            "type": "integer"
-          },
-          "after": {
-            "default": 5,
-            "title": "After",
-            "type": "integer"
+          "emoji": {
+            "default": "👍",
+            "title": "Emoji",
+            "type": "string"
           }
         },
         "required": [
+          "chat_jid",
           "message_id"
         ],
-        "title": "get_message_contextArguments",
+        "title": "react_to_messageArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "whatsapp_search_contacts",
+      "description": "Search WhatsApp contacts by name or phone number.\n    \n    Args:\n        query: Search term to match against contact names or phone numbers",
+      "parameters": {
+        "properties": {
+          "query": {
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "search_contactsArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "whatsapp_send_audio_message",
+      "description": "Send any audio file as a WhatsApp audio message to the specified recipient. For group messages use the JID. If it errors due to ffmpeg not being installed, use send_file instead.\n    \n    Args:\n        recipient: The recipient - either a phone number with country code but no + or other symbols,\n                 or a JID (e.g., \"123456789@s.whatsapp.net\" or a group JID like \"123456789@g.us\")\n        media_path: The absolute path to the audio file to send (will be converted to Opus .ogg if it's not a .ogg file)\n    \n    Returns:\n        A dictionary containing success status and a status message",
+      "parameters": {
+        "properties": {
+          "recipient": {
+            "title": "Recipient",
+            "type": "string"
+          },
+          "media_path": {
+            "title": "Media Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "recipient",
+          "media_path"
+        ],
+        "title": "send_audio_messageArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "whatsapp_send_bulk_messages",
+      "description": "Send bulk messages to multiple WhatsApp recipients with safe spacing.",
+      "parameters": {
+        "properties": {
+          "targets": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Targets",
+            "type": "array"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "delay_seconds": {
+            "default": 2.0,
+            "title": "Delay Seconds",
+            "type": "number"
+          },
+          "media_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Media Path"
+          }
+        },
+        "required": [
+          "targets",
+          "message"
+        ],
+        "title": "send_bulk_messagesArguments",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "whatsapp_send_file",
+      "description": "Send a file such as a picture, raw audio, video or document via WhatsApp to the specified recipient. For group messages use the JID.\n    \n    Args:\n        recipient: The recipient - either a phone number with country code but no + or other symbols,\n                 or a JID (e.g., \"123456789@s.whatsapp.net\" or a group JID like \"123456789@g.us\")\n        media_path: The absolute path to the media file to send (image, video, document)\n    \n    Returns:\n        A dictionary containing success status and a status message",
+      "parameters": {
+        "properties": {
+          "recipient": {
+            "title": "Recipient",
+            "type": "string"
+          },
+          "media_path": {
+            "title": "Media Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "recipient",
+          "media_path"
+        ],
+        "title": "send_fileArguments",
         "type": "object"
       }
     }
@@ -1571,203 +2392,6 @@
   {
     "type": "function",
     "function": {
-      "name": "whatsapp_send_file",
-      "description": "Send a file such as a picture, raw audio, video or document via WhatsApp to the specified recipient. For group messages use the JID.\n    \n    Args:\n        recipient: The recipient - either a phone number with country code but no + or other symbols,\n                 or a JID (e.g., \"123456789@s.whatsapp.net\" or a group JID like \"123456789@g.us\")\n        media_path: The absolute path to the media file to send (image, video, document)\n    \n    Returns:\n        A dictionary containing success status and a status message",
-      "parameters": {
-        "properties": {
-          "recipient": {
-            "title": "Recipient",
-            "type": "string"
-          },
-          "media_path": {
-            "title": "Media Path",
-            "type": "string"
-          }
-        },
-        "required": [
-          "recipient",
-          "media_path"
-        ],
-        "title": "send_fileArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "whatsapp_send_audio_message",
-      "description": "Send any audio file as a WhatsApp audio message to the specified recipient. For group messages use the JID. If it errors due to ffmpeg not being installed, use send_file instead.\n    \n    Args:\n        recipient: The recipient - either a phone number with country code but no + or other symbols,\n                 or a JID (e.g., \"123456789@s.whatsapp.net\" or a group JID like \"123456789@g.us\")\n        media_path: The absolute path to the audio file to send (will be converted to Opus .ogg if it's not a .ogg file)\n    \n    Returns:\n        A dictionary containing success status and a status message",
-      "parameters": {
-        "properties": {
-          "recipient": {
-            "title": "Recipient",
-            "type": "string"
-          },
-          "media_path": {
-            "title": "Media Path",
-            "type": "string"
-          }
-        },
-        "required": [
-          "recipient",
-          "media_path"
-        ],
-        "title": "send_audio_messageArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "whatsapp_download_media",
-      "description": "Download media from a WhatsApp message and get the local file path.\n    \n    Args:\n        message_id: The ID of the message containing the media\n        chat_jid: The JID of the chat containing the message\n    \n    Returns:\n        A dictionary containing success status, a status message, and the file path if successful",
-      "parameters": {
-        "properties": {
-          "message_id": {
-            "title": "Message Id",
-            "type": "string"
-          },
-          "chat_jid": {
-            "title": "Chat Jid",
-            "type": "string"
-          }
-        },
-        "required": [
-          "message_id",
-          "chat_jid"
-        ],
-        "title": "download_mediaArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "whatsapp_mark_as_read",
-      "description": "Mark a message as read in WhatsApp, sending read receipts (double blue ticks).\n    \n    Args:\n        chat_jid: The JID of the chat containing the message (e.g. '1234567890@s.whatsapp.net' or group JID).\n        message_id: The ID of the message to mark as read.\n        sender: Optional sender JID for group messages.",
-      "parameters": {
-        "properties": {
-          "chat_jid": {
-            "title": "Chat Jid",
-            "type": "string"
-          },
-          "message_id": {
-            "title": "Message Id",
-            "type": "string"
-          },
-          "sender": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Sender"
-          }
-        },
-        "required": [
-          "chat_jid",
-          "message_id"
-        ],
-        "title": "mark_as_readArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "whatsapp_get_group_info",
-      "description": "Get metadata and list of all participants, admins, and phone numbers for a WhatsApp group.",
-      "parameters": {
-        "properties": {
-          "group_jid": {
-            "title": "Group Jid",
-            "type": "string"
-          }
-        },
-        "required": [
-          "group_jid"
-        ],
-        "title": "get_group_infoArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "whatsapp_create_group",
-      "description": "Create a new WhatsApp Group or Community with initial participants.",
-      "parameters": {
-        "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "participants": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Participants"
-          },
-          "is_community": {
-            "default": false,
-            "title": "Is Community",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "title": "create_groupArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "whatsapp_get_group_invite_link",
-      "description": "Retrieve or reset the official WhatsApp invite link (https://chat.whatsapp.com/...) for a group.",
-      "parameters": {
-        "properties": {
-          "group_jid": {
-            "title": "Group Jid",
-            "type": "string"
-          },
-          "reset": {
-            "default": false,
-            "title": "Reset",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "group_jid"
-        ],
-        "title": "get_group_invite_linkArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
       "name": "whatsapp_set_group_name",
       "description": "Rename or update the title/subject of a WhatsApp group.",
       "parameters": {
@@ -1786,31 +2410,6 @@
           "name"
         ],
         "title": "set_group_nameArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "whatsapp_set_group_topic",
-      "description": "Update the description/topic of a WhatsApp group.",
-      "parameters": {
-        "properties": {
-          "group_jid": {
-            "title": "Group Jid",
-            "type": "string"
-          },
-          "topic": {
-            "title": "Topic",
-            "type": "string"
-          }
-        },
-        "required": [
-          "group_jid",
-          "topic"
-        ],
-        "title": "set_group_topicArguments",
         "type": "object"
       }
     }
@@ -1862,216 +2461,24 @@
   {
     "type": "function",
     "function": {
-      "name": "whatsapp_update_group_participants",
-      "description": "Add, remove, promote to admin, or demote participants in a WhatsApp group.",
+      "name": "whatsapp_set_group_topic",
+      "description": "Update the description/topic of a WhatsApp group.",
       "parameters": {
         "properties": {
           "group_jid": {
             "title": "Group Jid",
             "type": "string"
           },
-          "participants": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Participants",
-            "type": "array"
-          },
-          "action": {
-            "default": "add",
-            "title": "Action",
+          "topic": {
+            "title": "Topic",
             "type": "string"
           }
         },
         "required": [
           "group_jid",
-          "participants"
+          "topic"
         ],
-        "title": "update_group_participantsArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "whatsapp_link_group_to_community",
-      "description": "Link an existing group into a WhatsApp Community parent.",
-      "parameters": {
-        "properties": {
-          "community_jid": {
-            "title": "Community Jid",
-            "type": "string"
-          },
-          "group_jid": {
-            "title": "Group Jid",
-            "type": "string"
-          }
-        },
-        "required": [
-          "community_jid",
-          "group_jid"
-        ],
-        "title": "link_group_to_communityArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "whatsapp_extract_group_contacts",
-      "description": "Extract and clean all contact phone numbers from a WhatsApp group.",
-      "parameters": {
-        "properties": {
-          "group_jid": {
-            "title": "Group Jid",
-            "type": "string"
-          },
-          "include_admins_only": {
-            "default": false,
-            "title": "Include Admins Only",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "group_jid"
-        ],
-        "title": "extract_group_contactsArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "whatsapp_delete_message",
-      "description": "Revoke / delete a message for everyone in a WhatsApp group, channel, or direct chat.",
-      "parameters": {
-        "properties": {
-          "chat_jid": {
-            "title": "Chat Jid",
-            "type": "string"
-          },
-          "message_id": {
-            "title": "Message Id",
-            "type": "string"
-          },
-          "sender_jid": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Sender Jid"
-          }
-        },
-        "required": [
-          "chat_jid",
-          "message_id"
-        ],
-        "title": "delete_messageArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "whatsapp_block_contact",
-      "description": "Block or unblock a WhatsApp contact.",
-      "parameters": {
-        "properties": {
-          "jid": {
-            "title": "Jid",
-            "type": "string"
-          },
-          "action": {
-            "default": "block",
-            "title": "Action",
-            "type": "string"
-          }
-        },
-        "required": [
-          "jid"
-        ],
-        "title": "block_contactArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "whatsapp_ban_and_clean_spammer",
-      "description": "1-Click Moderation: Delete message for everyone, kick spammer from group, and block them.",
-      "parameters": {
-        "properties": {
-          "group_jid": {
-            "title": "Group Jid",
-            "type": "string"
-          },
-          "spammer_jid": {
-            "title": "Spammer Jid",
-            "type": "string"
-          },
-          "message_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Message Id"
-          },
-          "block": {
-            "default": true,
-            "title": "Block",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "group_jid",
-          "spammer_jid"
-        ],
-        "title": "ban_and_clean_spammerArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "whatsapp_react_to_message",
-      "description": "React with emoji (or remove emoji with '') to any WhatsApp message.",
-      "parameters": {
-        "properties": {
-          "chat_jid": {
-            "title": "Chat Jid",
-            "type": "string"
-          },
-          "message_id": {
-            "title": "Message Id",
-            "type": "string"
-          },
-          "emoji": {
-            "default": "\ud83d\udc4d",
-            "title": "Emoji",
-            "type": "string"
-          }
-        },
-        "required": [
-          "chat_jid",
-          "message_id"
-        ],
-        "title": "react_to_messageArguments",
+        "title": "set_group_topicArguments",
         "type": "object"
       }
     }
@@ -2109,27 +2516,11 @@
   {
     "type": "function",
     "function": {
-      "name": "whatsapp_list_channels",
-      "description": "List WhatsApp Channels / Newsletters the account owns or follows.",
-      "parameters": {
-        "properties": {},
-        "title": "list_channelsArguments",
-        "type": "object"
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "whatsapp_post_status",
-      "description": "Post an announcement or photo to WhatsApp Status (Stories).",
+      "name": "whatsapp_set_webhook_url",
+      "description": "Configure or retrieve the real-time event webhook URL for WhatsApp incoming messages and status updates.",
       "parameters": {
         "properties": {
-          "message": {
-            "title": "Message",
-            "type": "string"
-          },
-          "media_path": {
+          "webhook_url": {
             "anyOf": [
               {
                 "type": "string"
@@ -2139,13 +2530,10 @@
               }
             ],
             "default": null,
-            "title": "Media Path"
+            "title": "Webhook Url"
           }
         },
-        "required": [
-          "message"
-        ],
-        "title": "post_statusArguments",
+        "title": "set_webhook_urlArguments",
         "type": "object"
       }
     }
@@ -2153,44 +2541,32 @@
   {
     "type": "function",
     "function": {
-      "name": "whatsapp_send_bulk_messages",
-      "description": "Send bulk messages to multiple WhatsApp recipients with safe spacing.",
+      "name": "whatsapp_update_group_participants",
+      "description": "Add, remove, promote to admin, or demote participants in a WhatsApp group.",
       "parameters": {
         "properties": {
-          "targets": {
+          "group_jid": {
+            "title": "Group Jid",
+            "type": "string"
+          },
+          "participants": {
             "items": {
               "type": "string"
             },
-            "title": "Targets",
+            "title": "Participants",
             "type": "array"
           },
-          "message": {
-            "title": "Message",
+          "action": {
+            "default": "add",
+            "title": "Action",
             "type": "string"
-          },
-          "delay_seconds": {
-            "default": 2.0,
-            "title": "Delay Seconds",
-            "type": "number"
-          },
-          "media_path": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Media Path"
           }
         },
         "required": [
-          "targets",
-          "message"
+          "group_jid",
+          "participants"
         ],
-        "title": "send_bulk_messagesArguments",
+        "title": "update_group_participantsArguments",
         "type": "object"
       }
     }

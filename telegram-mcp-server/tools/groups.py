@@ -1,4 +1,6 @@
 import os
+import random
+from datetime import datetime, timezone, timedelta
 from typing import Optional, List, Dict, Any
 from telethon.tl.functions.channels import (
     CreateChannelRequest,
@@ -6,7 +8,8 @@ from telethon.tl.functions.channels import (
     EditAdminRequest,
     EditTitleRequest as EditChannelTitleRequest,
     EditPhotoRequest as EditChannelPhotoRequest,
-    JoinChannelRequest
+    JoinChannelRequest,
+    LeaveChannelRequest,
 )
 from telethon.tl.functions.messages import (
     CreateChatRequest,
@@ -16,13 +19,19 @@ from telethon.tl.functions.messages import (
     EditChatPhotoRequest,
     ImportChatInviteRequest,
     ExportChatInviteRequest,
+    CreateForumTopicRequest,
+    EditForumTopicRequest,
+    GetForumTopicsRequest,
 )
+from telethon.tl.functions.account import UpdateNotifySettingsRequest
 from telethon.tl.types import (
     Channel,
     Chat,
     ChatAdminRights,
     ChatBannedRights,
-    InputChatUploadedPhoto
+    InputChatUploadedPhoto,
+    InputPeerNotifySettings,
+    InputNotifyPeer,
 )
 import telegram_client
 
@@ -294,3 +303,195 @@ async def set_chat_photo(chat_id: str, photo_path: str, account: str = "default"
         "chat_id": getattr(entity, "id", None),
         "photo": os.path.basename(photo_path)
     }
+
+
+async def create_forum_topic(
+    chat_id: str,
+    title: str,
+    icon_color: Optional[int] = None,
+    icon_emoji_id: Optional[int] = None,
+    account: str = "default"
+) -> Dict[str, Any]:
+    """Create a new discussion forum topic in a supergroup that has forum topics enabled."""
+    client = await telegram_client.get_client(account)
+    entity = await telegram_client.resolve_entity(client, chat_id)
+    input_peer = await client.get_input_entity(entity)
+    random_id = random.randint(100000, 999999999)
+
+    res = await client(CreateForumTopicRequest(
+        peer=input_peer,
+        title=title,
+        icon_color=icon_color,
+        icon_emoji_id=icon_emoji_id,
+        random_id=random_id
+    ))
+
+    topic_id = None
+    if hasattr(res, "updates"):
+        for u in res.updates:
+            if hasattr(u, "message") and hasattr(u.message, "id"):
+                topic_id = u.message.id
+                break
+
+    return {
+        "success": True,
+        "chat_id": str(chat_id),
+        "title": title,
+        "topic_id": topic_id,
+        "account": account
+    }
+
+
+async def edit_forum_topic(
+    chat_id: str,
+    topic_id: int,
+    title: Optional[str] = None,
+    icon_emoji_id: Optional[int] = None,
+    closed: Optional[bool] = None,
+    account: str = "default"
+) -> Dict[str, Any]:
+    """Edit, rename, or close/reopen a forum topic in a Telegram supergroup."""
+    client = await telegram_client.get_client(account)
+    entity = await telegram_client.resolve_entity(client, chat_id)
+    input_peer = await client.get_input_entity(entity)
+
+    await client(EditForumTopicRequest(
+        peer=input_peer,
+        topic_id=int(topic_id),
+        title=title,
+        icon_emoji_id=icon_emoji_id,
+        closed=closed
+    ))
+
+    return {
+        "success": True,
+        "chat_id": str(chat_id),
+        "topic_id": int(topic_id),
+        "title": title,
+        "closed": closed,
+        "account": account
+    }
+
+
+async def get_forum_topics(
+    chat_id: str,
+    query: Optional[str] = None,
+    limit: int = 20,
+    account: str = "default"
+) -> Dict[str, Any]:
+    """List forum topics in a Telegram supergroup with optional search query and pagination."""
+    client = await telegram_client.get_client(account)
+    entity = await telegram_client.resolve_entity(client, chat_id)
+    input_peer = await client.get_input_entity(entity)
+
+    res = await client(GetForumTopicsRequest(
+        peer=input_peer,
+        offset_date=None,
+        offset_id=0,
+        offset_topic=0,
+        limit=limit,
+        q=query or None
+    ))
+
+    topics = []
+    for t in getattr(res, "topics", []):
+        if hasattr(t, "id"):
+            topics.append({
+                "id": t.id,
+                "title": getattr(t, "title", "Topic"),
+                "icon_color": getattr(t, "icon_color", None),
+                "icon_emoji_id": getattr(t, "icon_emoji_id", None),
+                "closed": getattr(t, "closed", False),
+                "pinned": getattr(t, "pinned", False),
+                "hidden": getattr(t, "hidden", False),
+                "top_message": getattr(t, "top_message", None),
+                "unread_count": getattr(t, "unread_count", 0),
+            })
+
+    return {
+        "success": True,
+        "chat_id": str(chat_id),
+        "query": query,
+        "total_count": getattr(res, "count", len(topics)),
+        "topics": topics,
+        "account": account
+    }
+
+
+async def leave_chat(
+    chat_id: str,
+    account: str = "default"
+) -> Dict[str, Any]:
+    """Leave a Telegram group, supergroup, or channel."""
+    client = await telegram_client.get_client(account)
+    entity = await telegram_client.resolve_entity(client, chat_id)
+
+    if isinstance(entity, Channel):
+        await client(LeaveChannelRequest(channel=entity))
+    else:
+        await client.delete_dialog(entity)
+
+    return {
+        "success": True,
+        "chat_id": str(chat_id),
+        "status": "left",
+        "account": account
+    }
+
+
+async def mute_chat(
+    chat_id: str,
+    mute_minutes: Optional[int] = None,
+    mute_forever: bool = False,
+    account: str = "default"
+) -> Dict[str, Any]:
+    """Mute notification alerts from a Telegram group, channel, or direct message."""
+    client = await telegram_client.get_client(account)
+    entity = await telegram_client.resolve_entity(client, chat_id)
+    input_peer = await client.get_input_entity(entity)
+
+    if mute_forever:
+        mute_until = datetime.now(timezone.utc) + timedelta(days=3650)
+    elif mute_minutes and mute_minutes > 0:
+        mute_until = datetime.now(timezone.utc) + timedelta(minutes=mute_minutes)
+    else:
+        # Default: mute for 8 hours (480 mins)
+        mute_until = datetime.now(timezone.utc) + timedelta(hours=8)
+
+    await client(UpdateNotifySettingsRequest(
+        peer=InputNotifyPeer(peer=input_peer),
+        settings=InputPeerNotifySettings(mute_until=mute_until, silent=True)
+    ))
+
+    return {
+        "success": True,
+        "chat_id": str(chat_id),
+        "status": "muted",
+        "muted_until": mute_until.isoformat(),
+        "account": account
+    }
+
+
+async def unmute_chat(
+    chat_id: str,
+    account: str = "default"
+) -> Dict[str, Any]:
+    """Unmute notification alerts from a previously muted Telegram chat."""
+    client = await telegram_client.get_client(account)
+    entity = await telegram_client.resolve_entity(client, chat_id)
+    input_peer = await client.get_input_entity(entity)
+
+    # 0 or epoch unmutes
+    unmute_until = datetime.fromtimestamp(0, tz=timezone.utc)
+    await client(UpdateNotifySettingsRequest(
+        peer=InputNotifyPeer(peer=input_peer),
+        settings=InputPeerNotifySettings(mute_until=unmute_until, silent=False)
+    ))
+
+    return {
+        "success": True,
+        "chat_id": str(chat_id),
+        "status": "unmuted",
+        "account": account
+    }
+

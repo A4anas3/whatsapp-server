@@ -1,5 +1,5 @@
 from typing import Optional, List, Dict, Any
-from telethon.tl.functions.contacts import SearchRequest, GetContactsRequest
+from telethon.tl.functions.contacts import SearchRequest, GetContactsRequest, BlockRequest, UnblockRequest
 import telegram_client
 
 async def search_contacts(query: str, limit: int = 20, account: str = "default") -> Dict[str, Any]:
@@ -66,4 +66,33 @@ async def get_user_profile(user_id: str, account: str = "default") -> Dict[str, 
             "username": getattr(entity, "username", None),
             "error": str(e)
         }
+
+
+async def block_user(user_id: str, account: str = "default") -> Dict[str, Any]:
+    """Block a user on Telegram to prevent incoming direct messages and calls."""
+    client = await telegram_client.get_client(account)
+    entity = await telegram_client.resolve_entity(client, user_id)
+    input_peer = await client.get_input_entity(entity)
+    await client(BlockRequest(id=input_peer))
+    return {
+        "success": True,
+        "user_id": str(user_id),
+        "status": "blocked",
+        "account": account
+    }
+
+
+async def unblock_user(user_id: str, account: str = "default") -> Dict[str, Any]:
+    """Unblock a previously blocked user on Telegram."""
+    client = await telegram_client.get_client(account)
+    entity = await telegram_client.resolve_entity(client, user_id)
+    input_peer = await client.get_input_entity(entity)
+    await client(UnblockRequest(id=input_peer))
+    return {
+        "success": True,
+        "user_id": str(user_id),
+        "status": "unblocked",
+        "account": account
+    }
+
 
