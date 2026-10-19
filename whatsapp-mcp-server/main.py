@@ -257,14 +257,22 @@ def whatsapp_manage_group(
         if photo_path:
             res["photo"] = _wa_set_group_photo(group_jid, photo_path=photo_path)
         return {"success": True, "updated": res}
-    elif action in ["add_members", "remove_members", "promote_admins", "demote_admins"]:
+    elif action in ["add_members", "add", "remove_members", "remove", "kick", "promote_admins", "promote", "demote_admins", "demote"]:
         act_map = {
             "add_members": "add",
+            "add": "add",
             "remove_members": "remove",
+            "remove": "remove",
+            "kick": "remove",
             "promote_admins": "promote",
-            "demote_admins": "demote"
+            "promote": "promote",
+            "demote_admins": "demote",
+            "demote": "demote"
         }
-        return _wa_update_group_participants(group_jid, participants or [], act_map[action])
+        targets = participants or ([spammer_jid] if spammer_jid else [])
+        if not targets:
+            return {"success": False, "error": f"participants list or target JID required for action '{action}'"}
+        return _wa_update_group_participants(group_jid, targets, act_map[action])
     elif action == "extract_contacts":
         return _wa_extract_group_contacts(group_jid)
     elif action == "ban_spammer":
