@@ -88,22 +88,53 @@ This namespace separation prevents LLM hallucination and accidental cross-postin
 4. **Entity Resolution**: Automatically converts `@username`, international phone numbers (`+91...`), user IDs (`12345678`), supergroup IDs (`-100xxxxxxxxxx`), and channel invite links into Telegram input entities.
 5. **Forum / Topics Support**: Community supergroup forum topics are fully supported via `topic_id`.
 
-### Available Telegram Tools
+### Available Telegram Tools (29 Tools)
 
+#### 📨 Messaging & Dialogs
 | Tool | Parameters | Description |
 | :--- | :--- | :--- |
 | `telegram_send_message` | `target`, `text`, `reply_to_msg_id`, `topic_id`, `account` | Send message to any @username, phone number, chat ID, or forum topic. |
+| `telegram_send_file` | `target`, `file_path`, `caption`, `reply_to_msg_id`, `account` | Send photo, video, audio, or document to any chat. |
+| `telegram_react_to_message` | `chat_id`, `message_id`, `reaction`, `account` | Add emoji reaction (e.g. `👍`, `🔥`, `❤️`) to any message. |
+| `telegram_set_typing` | `chat_id`, `action`, `account` | Broadcast typing, uploading photo/document, or recording audio status. |
+| `telegram_mark_read` | `chat_id`, `max_id`, `account` | Mark chat messages as read up to a specific message ID. |
 | `telegram_list_dialogs` | `limit`, `account` | List recent conversations (DMs, groups, channels) with unread counts. |
 | `telegram_get_history` | `chat_id`, `limit`, `offset_id`, `account` | Fetch historical messages from any chat with backward pagination. |
 | `telegram_search_messages`| `query`, `chat_id`, `limit`, `account` | Search for keyword within a chat or globally across dialogs. |
 | `telegram_forward_messages`| `from_chat`, `message_ids`, `to_chat`, `account` | Forward one or multiple messages between chats. |
 | `telegram_delete_messages` | `chat_id`, `message_ids`, `revoke`, `account` | Delete messages (for yourself or revoked for everyone). |
+| `telegram_pin_message` | `chat_id`, `message_id`, `notify`, `account` | Pin a message in a group or channel with optional sound alert. |
+| `telegram_unpin_message` | `chat_id`, `message_id`, `unpin_all`, `account` | Unpin a specific message or unpin all messages in a chat. |
+
+#### 👥 Groups & Channels Management
+| Tool | Parameters | Description |
+| :--- | :--- | :--- |
 | `telegram_get_chat_info` | `chat_id`, `account` | Inspect group/user metadata, permissions, and participant counts. |
 | `telegram_create_group` | `title`, `users`, `account` | Create new groups or supergroups and invite initial members. |
+| `telegram_create_channel` | `title`, `about`, `megagroup`, `account` | Create a new public/private broadcast channel or supergroup. |
+| `telegram_join_channel` | `channel_identifier`, `account` | Join a public or private group/channel by @username or invite link. |
 | `telegram_add_participants`| `chat_id`, `users`, `account` | Add contacts or users to an existing group. |
+| `telegram_manage_participants` | `chat_id`, `user_id`, `action`, `account` | Kick, ban, unban, restrict, promote to admin, or demote a participant. |
+| `telegram_ban_and_clean_spammer` | `chat_id`, `user_id`, `delete_all_messages`, `account` | Instantly ban spammer and wipe all their recent messages from the group. |
 | `telegram_get_invite_link` | `chat_id`, `account` | Retrieve or export the public invite link (`t.me/...`). |
+| `telegram_set_chat_title` | `chat_id`, `title`, `account` | Update the title of any managed group or channel. |
+| `telegram_set_chat_topic` | `chat_id`, `topic_or_about`, `account` | Update the description / about text of a group or channel. |
+| `telegram_set_chat_photo` | `chat_id`, `photo_path`, `account` | Update the profile avatar picture of a group or channel. |
+
+#### 👤 Contacts & Identity
+| Tool | Parameters | Description |
+| :--- | :--- | :--- |
 | `telegram_search_contacts` | `query`, `limit`, `account` | Global search for Telegram users by name or username. |
-| `telegram_get_me` | `account` | Inspect the profile details of the logged-in account. |
+| `telegram_get_me` | `account` | Inspect the profile details of the logged-in user account. |
+
+#### 🤖 Official Bot Managed Posts & Broadcasts
+| Tool | Parameters | Description |
+| :--- | :--- | :--- |
+| `telegram_bot_send_post` | `chat_id`, `text`, `parse_mode`, `buttons`, `photo_url`, `disable_web_page_preview` | Broadcast official announcements/posts via Bot API with inline URL/callback buttons. |
+| `telegram_bot_send_document` | `chat_id`, `document_path_or_url`, `filename`, `caption`, `topic_id` | Broadcast official PDFs, reports, or documents via Bot API. |
+| `telegram_bot_pin_message` | `chat_id`, `message_id`, `notify` | Pin official broadcast announcement in a group or channel via Bot. |
+| `telegram_get_accounts_status`| `account` | Check live connection and authorization health for user accounts & Bot. |
+
 
 ---
 

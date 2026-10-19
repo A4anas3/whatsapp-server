@@ -1,7 +1,14 @@
+import os
+import asyncio
 from datetime import datetime
 from typing import Optional, List, Dict, Any
-from telethon.tl.types import User, Channel, Chat
+from telethon.tl.types import User, Channel, Chat, ReactionEmoji
+from telethon.tl.functions.messages import (
+    SendReactionRequest,
+    UpdatePinnedMessageRequest,
+)
 import telegram_client
+
 
 async def send_message(
     target: str,
@@ -28,6 +35,7 @@ async def send_message(
         "text": msg.text
     }
 
+
 async def forward_messages(
     from_chat: str,
     message_ids: List[int],
@@ -46,6 +54,7 @@ async def forward_messages(
         "forwarded_ids": fwd_ids
     }
 
+
 async def delete_messages(
     chat_id: str,
     message_ids: List[int],
@@ -61,6 +70,7 @@ async def delete_messages(
         "deleted_ids": message_ids,
         "revoked_for_everyone": revoke
     }
+
 
 async def get_history(
     chat_id: str,
@@ -90,6 +100,7 @@ async def get_history(
         "messages": messages
     }
 
+
 async def search_messages(
     chat_id: str,
     query: str,
@@ -115,6 +126,7 @@ async def search_messages(
         "messages": results
     }
 
+
 async def mark_as_read(
     chat_id: str,
     max_id: Optional[int] = None,
@@ -127,4 +139,126 @@ async def mark_as_read(
         "success": True,
         "chat_id": getattr(entity, "id", None),
         "max_id": max_id
+    }
+
+
+async def react_to_message(
+    chat_id: str,
+    message_id: int,
+    emoji: str = "👍",
+    account: str = "default"
+) -> Dict[str, Any]:
+    """React with an emoji (e.g. 👍, ❤️, 🔥, 🚀) to any Telegram message, or pass emoji='' to remove."""
+    client = await telegram_client.get_client(account)
+    entity = await telegram_client.resolve_entity(client, chat_id)
+
+    clean_emoji = (emoji or "").strip()
+    reaction_list = [ReactionEmoji(emoticon=clean_emoji)] if clean_emoji else []
+
+    await client(SendReactionRequest(
+        peer=entity,
+        msg_id=int(message_id),
+        reaction=reaction_list
+    ))
+    return {
+        "success": True,
+        "chat_id": getattr(entity, "id", None),
+        "message_id": message_id,
+        "reaction": clean_emoji or "removed"
+    }
+
+
+async def set_typing(
+    chat_id: str,
+    action: str = "typing",
+    duration: float = 3.0,
+    account: str = "default"
+) -> Dict[str, Any]:
+    """Simulate human typing or recording presence in Telegram: 'typing', 'record-audio', 'upload-photo', 'upload-document'."""
+    client = await telegram_client.get_client(account)
+    entity = await telegram_client.resolve_entity(client, chat_id)
+
+    valid_actions = {
+        "typing": "typing",
+        "record-audio": "record-audio",
+        "recording": "record-audio",
+        "upload-photo": "upload-photo",
+        "upload-document": "upload-document",
+        "document": "upload-document"
+    }
+    act = valid_actions.get(action.lower().strip(), "typing")
+
+    async with client.action(entity, act):
+        await asyncio.sleep(min(max(duration, 0.5), 10.0))
+
+    return {
+        "success": True,
+        "chat_id": getattr(entity, "id", None),
+        "action": act,
+        "duration": duration
+    }
+
+
+async def pin_message(
+    chat_id: str,
+    message_id: int,
+    notify: bool = False,
+    account: str = "default"
+) -> Dict[str, Any]:
+    """Pin an important message in a Telegram group, channel, or supergroup."""
+    client = await telegram_client.get_client(account)
+    entity = await telegram_client.resolve_entity(client, chat_id)
+
+    await client.pin_message(entity, int(message_id), notify=notify)
+    return {
+        "success": True,
+        "chat_id": getattr(entity, "id", None),
+        "pinned_message_id": message_id,
+        "notify": notify
+    }
+
+
+async def unpin_message(
+    chat_id: str,
+    message_id: Optional[int] = None,
+    account: str = "default"
+) -> Dict[str, Any]:
+    """Unpin a message in a Telegram chat or unpin all pinned messages if message_id is None."""
+    client = await telegram_client.get_client(account)
+    entity = await telegram_client.resolve_entity(client, chat_id)
+
+    mid = int(message_id) if message_id is not None else None
+    await client.unpin_message(entity, mid)
+    return {
+        "success": True,
+        "chat_id": getattr(entity, "id", None),
+        "unpinned_message_id": mid
+    }
+
+
+async def send_file(
+    chat_id: str,
+    file_path: str,
+    caption: str = "",
+    topic_id: Optional[int] = None,
+    account: str = "default"
+) -> Dict[str, Any]:
+    """Send an image, PDF document, voice audio, or file attachment to a Telegram chat with caption."""
+    client = await telegram_client.get_client(account)
+    entity = await telegram_client.resolve_entity(client, chat_id)
+
+    if not os.path.exists(file_path):
+        raise FileNotFoundError(f"Local file not found: {file_path}")
+
+    kwargs: Dict[str, Any] = {"caption": caption}
+    if topic_id:
+        kwargs["reply_to"] = int(topic_id)
+
+    msg = await client.send_file(entity, file_path, **kwargs)
+    return {
+        "success": True,
+        "message_id": msg.id,
+        "chat_id": getattr(entity, "id", None),
+        "file_name": os.path.basename(file_path),
+        "date": msg.date.isoformat() if msg.date else None
     }
