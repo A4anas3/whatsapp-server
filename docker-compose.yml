@@ -9,6 +9,6 @@ services:
       - PORT=8080
       - QR_MODE=http
     ports:
-      - " 8080:8080\
- volumes:
- - ./store:/app/store
+      - "8080:8080"
+    volumes:
+      - ./store:/app/store

@@ -25,4 +25,4 @@ RUN mkdir -p /app/store
 
 EXPOSE 8080
 
-CMD [" /app/whatsapp-bridge\]
+CMD ["/app/whatsapp-bridge"]
