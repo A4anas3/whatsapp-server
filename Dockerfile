@@ -1,4 +1,4 @@
-FROM golang:1.24-bookworm AS builder
+FROM golang:bookworm AS builder
 
 WORKDIR /build
 COPY whatsapp-bridge/go.mod whatsapp-bridge/go.sum ./

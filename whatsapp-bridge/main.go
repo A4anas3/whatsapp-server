@@ -9,6 +9,8 @@ import (
 	"math"
 	"math/rand"
 	"net/http"
+	"net/url"
+	"sync"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -675,8 +677,74 @@ func extractDirectPathFromURL(url string) string {
 	return "/" + pathPart
 }
 
+
+var (
+	qrCodeMu     sync.RWMutex
+	latestQRCode string
+)
+
 // Start a REST API server to expose the WhatsApp client functionality
 func startRESTServer(client *whatsmeow.Client, messageStore *MessageStore, port int) {
+	// Web UI & QR endpoint
+	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/" && r.URL.Path != "/qr" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if client != nil && client.IsConnected() && client.Store.ID != nil {
+			fmt.Fprintf(w, `<!DOCTYPE html><html><head><title>WhatsApp Connected</title>
+<style>body{background:#111b21;color:#e9edef;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;}
+.card{background:#202c33;padding:40px;border-radius:12px;text-align:center;box-shadow:0 4px 20px rgba(0,0,0,0.5);max-width:400px;}
+h2{color:#00a884;margin-bottom:10px;}</style></head><body>
+<div class="card"><h2>&#10003; WhatsApp Connected!</h2><p>Your session is active and stored in the persistent volume.</p></div></body></html>`)
+			return
+		}
+
+		qrCodeMu.RLock()
+		qr := latestQRCode
+		qrCodeMu.RUnlock()
+
+		if qr == "" {
+			fmt.Fprintf(w, `<!DOCTYPE html><html><head><title>WhatsApp Server</title><meta http-equiv="refresh" content="3">
+<style>body{background:#111b21;color:#e9edef;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;}
+.card{background:#202c33;padding:40px;border-radius:12px;text-align:center;box-shadow:0 4px 20px rgba(0,0,0,0.5);max-width:400px;}</style></head><body>
+<div class="card"><h2>Connecting to WhatsApp...</h2><p>Please wait while the server fetches a QR code.</p></div></body></html>`)
+			return
+		}
+
+		imgURL := "https://api.qrserver.com/v1/create-qr-code/?size=320x320" + "&data=" + url.QueryEscape(qr)
+		fmt.Fprintf(w, `<!DOCTYPE html><html><head><title>WhatsApp QR Pairing</title><meta http-equiv="refresh" content="6">
+<style>body{background:#111b21;color:#e9edef;font-family:sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;}
+.card{background:#202c33;padding:30px;border-radius:12px;text-align:center;box-shadow:0 4px 20px rgba(0,0,0,0.5);max-width:420px;}
+img{background:white;padding:12px;border-radius:8px;margin:15px 0;}
+h2{color:#00a884;margin-top:0;}ol{text-align:left;line-height:1.6;font-size:14px;color:#d1d7db;padding-left:20px;}</style></head><body>
+<div class="card">
+<h2>Pair WhatsApp</h2>
+<ol>
+<li>Open WhatsApp on your phone</li>
+<li>Tap <b>Menu</b> or <b>Settings</b> &rarr; <b>Linked Devices</b></li>
+<li>Tap <b>Link a Device</b> and point your phone at this screen:</li>
+</ol>
+<img src="` + imgURL + `" width="320" height="320" alt="QR Code" />
+<p style="color:#8696a0;font-size:12px;">Auto-refreshes every 6 seconds</p>
+</div></body></html>`)
+	})
+
+	http.HandleFunc("/api/auth/status", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		connected := false
+		loggedIn := false
+		if client != nil {
+			connected = client.IsConnected()
+			loggedIn = client.Store.ID != nil
+		}
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"connected": connected,
+			"logged_in": loggedIn,
+		})
+	})
+
 	// Handler for sending messages
 	http.HandleFunc("/api/send", func(w http.ResponseWriter, r *http.Request) {
 		// Only allow POST requests
@@ -834,6 +902,9 @@ func main() {
 	}
 	defer messageStore.Close()
 
+	// Start REST API server immediately so port 8080 and web UI are accessible
+	startRESTServer(client, messageStore, 8080)
+
 	// Setup event handling for messages and history sync
 	client.AddEventHandler(func(evt interface{}) {
 		switch v := evt.(type) {
@@ -863,50 +934,47 @@ func main() {
 		err = client.Connect()
 		if err != nil {
 			logger.Errorf("Failed to connect: %v", err)
-			return
-		}
-
-		// Print QR code for pairing with phone
-		for evt := range qrChan {
-			if evt.Event == "code" {
-				fmt.Println("\nScan this QR code with your WhatsApp app:")
-				qrterminal.GenerateHalfBlock(evt.Code, qrterminal.L, os.Stdout)
-			} else if evt.Event == "success" {
-				connected <- true
-				break
-			}
-		}
-
-		// Wait for connection
-		select {
-		case <-connected:
-			fmt.Println("\nSuccessfully connected and authenticated!")
-		case <-time.After(3 * time.Minute):
-			logger.Errorf("Timeout waiting for QR code scan")
-			return
+		} else {
+			go func() {
+				for evt := range qrChan {
+					if evt.Event == "code" {
+						qrCodeMu.Lock()
+						latestQRCode = evt.Code
+						qrCodeMu.Unlock()
+						fmt.Println("\nScan this QR code with your WhatsApp app (or open browser at http://<tailscale-ip>:8080):")
+						qrterminal.GenerateHalfBlock(evt.Code, qrterminal.L, os.Stdout)
+					} else if evt.Event == "success" {
+						qrCodeMu.Lock()
+						latestQRCode = ""
+						qrCodeMu.Unlock()
+						fmt.Println("\nSuccessfully connected and authenticated!")
+						connected <- true
+						break
+					}
+				}
+			}()
 		}
 	} else {
 		// Already logged in, just connect
 		err = client.Connect()
 		if err != nil {
 			logger.Errorf("Failed to connect: %v", err)
-			return
+		} else {
+			connected <- true
 		}
-		connected <- true
 	}
 
-	// Wait a moment for connection to stabilize
+	// Wait a moment for initial handshake
 	time.Sleep(2 * time.Second)
-
-	if !client.IsConnected() {
-		logger.Errorf("Failed to establish stable connection")
-		return
+	if client.IsConnected() {
+		fmt.Println("\nConnected to WhatsApp!")
+	} else {
+		fmt.Println("\nWaiting for QR scan... Port 8080 web UI is ready.")
 	}
 
 	fmt.Println("\n✓ Connected to WhatsApp! Type 'help' for commands.")
 
-	// Start REST API server
-	startRESTServer(client, messageStore, 8080)
+// REST API server already running
 
 	// Create a channel to keep the main goroutine alive
 	exitChan := make(chan os.Signal, 1)
