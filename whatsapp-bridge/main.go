@@ -713,8 +713,8 @@ h2{color:#00a884;margin-bottom:10px;}</style></head><body>
 			return
 		}
 
-		imgURL := "https://api.qrserver.com/v1/create-qr-code/?size=320x320" + "&data=" + url.QueryEscape(qr)
-		fmt.Fprintf(w, `<!DOCTYPE html><html><head><title>WhatsApp QR Pairing</title><meta http-equiv="refresh" content="6">
+		imgURL := "https://api.qrserver.com/v1/create-qr-code/?size=320x320&data=" + url.QueryEscape(qr)
+		htmlContent := `<!DOCTYPE html><html><head><title>WhatsApp QR Pairing</title><meta http-equiv="refresh" content="6">
 <style>body{background:#111b21;color:#e9edef;font-family:sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;}
 .card{background:#202c33;padding:30px;border-radius:12px;text-align:center;box-shadow:0 4px 20px rgba(0,0,0,0.5);max-width:420px;}
 img{background:white;padding:12px;border-radius:8px;margin:15px 0;}
@@ -728,7 +728,8 @@ h2{color:#00a884;margin-top:0;}ol{text-align:left;line-height:1.6;font-size:14px
 </ol>
 <img src="` + imgURL + `" width="320" height="320" alt="QR Code" />
 <p style="color:#8696a0;font-size:12px;">Auto-refreshes every 6 seconds</p>
-</div></body></html>`)
+</div></body></html>`
+		w.Write([]byte(htmlContent))
 	})
 
 	http.HandleFunc("/api/auth/status", func(w http.ResponseWriter, r *http.Request) {
