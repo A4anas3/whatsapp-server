@@ -130,15 +130,31 @@ async def search_messages(
 async def mark_as_read(
     chat_id: str,
     max_id: Optional[int] = None,
+    message_ids: Optional[List[int]] = None,
     account: str = "default"
 ) -> Dict[str, Any]:
+    """Mark incoming messages in Telegram as read, triggering double ticks (seen) for the sender.
+    
+    If message_ids is given, marks those specific messages.
+    If max_id is given, marks all messages up to that ID.
+    If neither is given, marks all unread messages in the chat as read.
+    """
     client = await telegram_client.get_client(account)
     entity = await telegram_client.resolve_entity(client, chat_id)
-    await client.send_read_acknowledge(entity, max_id=max_id)
+    
+    if message_ids:
+        await client.send_read_acknowledge(entity, message=message_ids)
+    elif max_id:
+        await client.send_read_acknowledge(entity, max_id=max_id)
+    else:
+        await client.send_read_acknowledge(entity)
+
     return {
         "success": True,
         "chat_id": getattr(entity, "id", None),
-        "max_id": max_id
+        "max_id": max_id,
+        "message_ids": message_ids,
+        "status": "marked_as_read (double ticks sent)"
     }
 
 

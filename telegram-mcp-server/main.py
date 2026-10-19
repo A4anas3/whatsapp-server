@@ -131,16 +131,18 @@ async def telegram_set_typing(
 async def telegram_mark_read(
     chat_id: str,
     max_id: Optional[int] = None,
+    message_ids: Optional[List[int]] = None,
     account: str = "default"
 ) -> Dict[str, Any]:
-    """Mark a Telegram chat or conversation as read up to a specific message ID.
+    """Mark incoming Telegram messages as read, triggering double ticks (seen) for the sender.
     
     Args:
         chat_id: Target chat or user.
         max_id: Optional message ID up to which to mark as read.
+        message_ids: Optional specific list of message IDs to mark as read.
         account: Account identifier.
     """
-    return await _mark_read(chat_id, max_id, account)
+    return await _mark_read(chat_id, max_id, message_ids, account)
 
 
 @mcp.tool()

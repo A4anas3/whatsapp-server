@@ -1,5 +1,11 @@
 from typing import List, Dict, Any, Optional
-from mcp.server.fastmcp import FastMCP
+try:
+    from mcp.server.fastmcp import FastMCP
+    mcp = FastMCP("whatsapp")
+except (ImportError, ModuleNotFoundError):
+    from mcp.server.mcpserver import MCPServer
+    mcp = MCPServer("whatsapp")
+
 from whatsapp import (
     search_contacts as whatsapp_search_contacts,
     list_messages as whatsapp_list_messages,
@@ -12,11 +18,9 @@ from whatsapp import (
     send_message as whatsapp_send_message,
     send_file as whatsapp_send_file,
     send_audio_message as whatsapp_audio_voice_message,
-    download_media as whatsapp_download_media
+    download_media as whatsapp_download_media,
+    mark_as_read as whatsapp_mark_as_read,
 )
-
-# Initialize FastMCP server
-mcp = FastMCP("whatsapp")
 
 @mcp.tool()
 def search_contacts(query: str) -> List[Dict[str, Any]]:
@@ -246,6 +250,21 @@ def download_media(message_id: str, chat_jid: str) -> Dict[str, Any]:
             "message": "Failed to download media"
         }
 
+@mcp.tool()
+def mark_as_read(chat_jid: str, message_id: str, sender: Optional[str] = None) -> Dict[str, Any]:
+    """Mark a message as read in WhatsApp, sending read receipts (double blue ticks).
+    
+    Args:
+        chat_jid: The JID of the chat containing the message (e.g. '1234567890@s.whatsapp.net' or group JID).
+        message_id: The ID of the message to mark as read.
+        sender: Optional sender JID for group messages.
+    """
+    success, status_message = whatsapp_mark_as_read(chat_jid, message_id, sender)
+    return {
+        "success": success,
+        "message": status_message
+    }
+
 if __name__ == "__main__":
     # Initialize and run the server
-    mcp.run(transport='stdio')
+    mcp.run()

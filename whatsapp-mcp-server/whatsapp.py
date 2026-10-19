@@ -765,3 +765,39 @@ def download_media(message_id: str, chat_jid: str) -> Optional[str]:
     except Exception as e:
         print(f"Unexpected error: {str(e)}")
         return None
+
+def mark_as_read(chat_jid: str, message_id: str, sender: Optional[str] = None) -> Tuple[bool, str]:
+    """Mark a message as read in WhatsApp, sending read receipts (double blue ticks).
+    
+    Args:
+        chat_jid: The JID of the chat containing the message
+        message_id: The ID of the message to mark as read
+        sender: Optional sender JID for group messages
+        
+    Returns:
+        Tuple of (success: bool, message: str)
+    """
+    try:
+        if not chat_jid or not message_id:
+            return False, "Both chat_jid and message_id are required"
+        
+        url = f"{WHATSAPP_API_BASE_URL}/mark-read"
+        payload = {
+            "chat_jid": chat_jid,
+            "message_id": message_id,
+        }
+        if sender:
+            payload["sender"] = sender
+            
+        response = requests.post(url, json=payload, timeout=5)
+        if response.status_code == 200:
+            result = response.json()
+            return result.get("success", True), "Message marked as read (double blue ticks sent)"
+        else:
+            return False, f"Error: HTTP {response.status_code} - {response.text}"
+            
+    except requests.RequestException as e:
+        return False, f"Request error: {str(e)}"
+    except Exception as e:
+        return False, f"Unexpected error: {str(e)}"
+

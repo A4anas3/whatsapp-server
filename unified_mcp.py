@@ -52,7 +52,8 @@ from whatsapp import (
     send_message as _wa_send_message,
     send_file as _wa_send_file,
     send_audio_message as _wa_send_audio,
-    download_media as _wa_download_media
+    download_media as _wa_download_media,
+    mark_as_read as _wa_mark_read
 )
 
 @mcp.tool()
@@ -152,5 +153,12 @@ def whatsapp_download_media(message_id: str, chat_jid: str) -> Dict[str, Any]:
     else:
         return {"success": False, "message": "Failed to download media"}
 
+@mcp.tool()
+def whatsapp_mark_read(chat_jid: str, message_id: str, sender: Optional[str] = None) -> Dict[str, Any]:
+    """Mark a message as read in WhatsApp, triggering double blue ticks for the sender."""
+    success, status_message = _wa_mark_read(chat_jid, message_id, sender)
+    return {"success": success, "message": status_message}
+
 if __name__ == "__main__":
     mcp.run()
+
