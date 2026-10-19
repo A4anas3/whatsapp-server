@@ -53,7 +53,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       SERVER_HOST: ${{ secrets.SERVER_HOST || secrets.SERVER_TAILSCALE_IP }}
-      SERVER_USER: ${{ secrets.SERVER_USER || 'ubuntu' }}
+      SERVER_USER: ${{ secrets.SERVER_USER || 'azureuser' }}
       SERVER_SSH_KEY: ${{ secrets.SSH_KEY || secrets.SERVER_SSH_KEY }}
     steps:
       - name: Checkout Code
