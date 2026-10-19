@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -32,6 +34,39 @@ import (
 	waLog "go.mau.fi/whatsmeow/util/log"
 	"google.golang.org/protobuf/proto"
 )
+
+
+var (
+	webhookURL   string
+	webhookMutex sync.RWMutex
+)
+
+func setWebhookURL(u string) {
+	webhookMutex.Lock()
+	defer webhookMutex.Unlock()
+	webhookURL = u
+}
+
+func getWebhookURL() string {
+	webhookMutex.RLock()
+	defer webhookMutex.RUnlock()
+	return webhookURL
+}
+
+func dispatchWebhook(data map[string]interface{}) {
+	u := getWebhookURL()
+	if u == "" {
+		return
+	}
+	go func() {
+		b, err := json.Marshal(data)
+		if err != nil {
+			return
+		}
+		client := &http.Client{Timeout: 5 * time.Second}
+		_, _ = client.Post(u, "application/json", bytes.NewReader(b))
+	}()
+}
 
 // Message represents a chat message for our client
 type Message struct {
@@ -199,56 +234,139 @@ type SendMessageResponse struct {
 
 // SendMessageRequest represents the request body for the send message API
 type SendMessageRequest struct {
-	Recipient string `json:"recipient"`
-	Message   string `json:"message"`
-	MediaPath string `json:"media_path,omitempty"`
+	Recipient     string   `json:"recipient"`
+	GroupId       string   `json:"groupId,omitempty"`
+	Message       string   `json:"message"`
+	MediaPath     string   `json:"media_path,omitempty"`
+	MediaBase64   string   `json:"media_base64,omitempty"`
+	MediaFilename string   `json:"media_filename,omitempty"`
+	ReplyToID     string   `json:"reply_to_id,omitempty"`
+	ReplyToSender string   `json:"reply_to_sender,omitempty"`
+	ReplyToText   string   `json:"reply_to_text,omitempty"`
+	Mentions      []string `json:"mentions,omitempty"`
 }
 
-// Function to send a WhatsApp message
-func sendWhatsAppMessage(client *whatsmeow.Client, recipient string, message string, mediaPath string) (bool, string) {
+type ReactRequest struct {
+	ChatJID   string `json:"chat_jid"`
+	MessageID string `json:"message_id"`
+	Emoji     string `json:"emoji"`
+	Sender    string `json:"sender,omitempty"`
+}
+
+// Function to send a WhatsApp message with support for replies, mentions, base64 media, and channels
+func sendWhatsAppMessage(client *whatsmeow.Client, messageStore *MessageStore, req SendMessageRequest) (bool, string) {
 	if !client.IsConnected() {
 		return false, "Not connected to WhatsApp"
+	}
+
+	recipient := strings.TrimSpace(req.Recipient)
+	if recipient == "" && req.GroupId != "" {
+		recipient = strings.TrimSpace(req.GroupId)
+	}
+	if recipient == "" {
+		return false, "Recipient or groupId is required"
 	}
 
 	// Create JID for recipient
 	var recipientJID types.JID
 	var err error
 
-	// Check if recipient is a JID
-	isJID := strings.Contains(recipient, "@")
-
-	if isJID {
-		// Parse the JID string
+	if recipient == "status" || recipient == "status@broadcast" {
+		recipientJID = types.StatusBroadcastJID
+	} else if strings.Contains(recipient, "@") {
 		recipientJID, err = types.ParseJID(recipient)
 		if err != nil {
 			return false, fmt.Sprintf("Error parsing JID: %v", err)
 		}
 	} else {
-		// Create JID from phone number
 		recipientJID = types.JID{
 			User:   recipient,
-			Server: "s.whatsapp.net", // For personal chats
+			Server: "s.whatsapp.net",
 		}
 	}
 
-	msg := &waProto.Message{}
+	isNewsletter := recipientJID.Server == types.NewsletterServer
 
-	// Check if we have media to send
-	if mediaPath != "" {
-		// Read media file
-		mediaData, err := os.ReadFile(mediaPath)
+	// Build ContextInfo for quoted replies and @mentions
+	var contextInfo *waProto.ContextInfo
+	if req.ReplyToID != "" || len(req.Mentions) > 0 {
+		contextInfo = &waProto.ContextInfo{}
+		if req.ReplyToID != "" {
+			contextInfo.StanzaID = proto.String(req.ReplyToID)
+			replySender := req.ReplyToSender
+			replyText := req.ReplyToText
+			if messageStore != nil && (replySender == "" || replyText == "") {
+				var dbSender, dbContent string
+				err := messageStore.db.QueryRow("SELECT sender, content FROM messages WHERE id = ? LIMIT 1", req.ReplyToID).Scan(&dbSender, &dbContent)
+				if err == nil {
+					if replySender == "" {
+						replySender = dbSender
+					}
+					if replyText == "" {
+						replyText = dbContent
+					}
+				}
+			}
+			if replySender != "" {
+				if !strings.Contains(replySender, "@") {
+					replySender = replySender + "@s.whatsapp.net"
+				}
+				contextInfo.Participant = proto.String(replySender)
+			}
+			if replyText != "" {
+				contextInfo.QuotedMessage = &waProto.Message{
+					Conversation: proto.String(replyText),
+				}
+			}
+		}
+
+		if len(req.Mentions) > 0 {
+			var cleanMentions []string
+			for _, m := range req.Mentions {
+				cm := strings.TrimSpace(m)
+				if cm != "" {
+					if !strings.Contains(cm, "@") {
+						cm = cm + "@s.whatsapp.net"
+					}
+					cleanMentions = append(cleanMentions, cm)
+				}
+			}
+			contextInfo.MentionedJID = cleanMentions
+		}
+	}
+
+	// Prepare media bytes if provided
+	var mediaData []byte
+	filename := req.MediaFilename
+	if req.MediaBase64 != "" {
+		mediaData, err = base64.StdEncoding.DecodeString(req.MediaBase64)
+		if err != nil {
+			return false, fmt.Sprintf("Error decoding base64 media: %v", err)
+		}
+		if filename == "" {
+			filename = "upload.jpg"
+		}
+	} else if req.MediaPath != "" {
+		mediaData, err = os.ReadFile(req.MediaPath)
 		if err != nil {
 			return false, fmt.Sprintf("Error reading media file: %v", err)
 		}
+		if filename == "" {
+			filename = filepath.Base(req.MediaPath)
+		}
+	}
 
-		// Determine media type and mime type based on file extension
-		fileExt := strings.ToLower(mediaPath[strings.LastIndex(mediaPath, ".")+1:])
+	// If we have media
+	if len(mediaData) > 0 {
+		fileExt := strings.ToLower(filepath.Ext(filename))
+		if strings.HasPrefix(fileExt, ".") {
+			fileExt = fileExt[1:]
+		}
+
 		var mediaType whatsmeow.MediaType
 		var mimeType string
 
-		// Handle different media types
 		switch fileExt {
-		// Image types
 		case "jpg", "jpeg":
 			mediaType = whatsmeow.MediaImage
 			mimeType = "image/jpeg"
@@ -261,13 +379,12 @@ func sendWhatsAppMessage(client *whatsmeow.Client, recipient string, message str
 		case "webp":
 			mediaType = whatsmeow.MediaImage
 			mimeType = "image/webp"
-
-		// Audio types
-		case "ogg":
+		case "ogg", "opus":
 			mediaType = whatsmeow.MediaAudio
 			mimeType = "audio/ogg; codecs=opus"
-
-		// Video types
+		case "mp3":
+			mediaType = whatsmeow.MediaAudio
+			mimeType = "audio/mpeg"
 		case "mp4":
 			mediaType = whatsmeow.MediaVideo
 			mimeType = "video/mp4"
@@ -277,26 +394,58 @@ func sendWhatsAppMessage(client *whatsmeow.Client, recipient string, message str
 		case "mov":
 			mediaType = whatsmeow.MediaVideo
 			mimeType = "video/quicktime"
-
-		// Document types (for any other file type)
+		case "pdf":
+			mediaType = whatsmeow.MediaDocument
+			mimeType = "application/pdf"
 		default:
 			mediaType = whatsmeow.MediaDocument
 			mimeType = "application/octet-stream"
 		}
 
-		// Upload media to WhatsApp servers
+		if isNewsletter {
+			resp, err := client.UploadNewsletter(context.Background(), mediaData, mediaType)
+			if err != nil {
+				return false, fmt.Sprintf("Error uploading newsletter media: %v", err)
+			}
+			msg := &waProto.Message{}
+			switch mediaType {
+			case whatsmeow.MediaImage:
+				msg.ImageMessage = &waProto.ImageMessage{
+					Caption:    proto.String(req.Message),
+					Mimetype:   proto.String(mimeType),
+					URL:        &resp.URL,
+					DirectPath: &resp.DirectPath,
+					FileSHA256: resp.FileSHA256,
+					FileLength: &resp.FileLength,
+				}
+			default:
+				msg.DocumentMessage = &waProto.DocumentMessage{
+					Title:      proto.String(filename),
+					Caption:    proto.String(req.Message),
+					Mimetype:   proto.String(mimeType),
+					URL:        &resp.URL,
+					DirectPath: &resp.DirectPath,
+					FileSHA256: resp.FileSHA256,
+					FileLength: &resp.FileLength,
+				}
+			}
+			_, err = client.SendMessage(context.Background(), recipientJID, msg, whatsmeow.SendRequestExtra{MediaHandle: resp.Handle})
+			if err != nil {
+				return false, fmt.Sprintf("Error posting media to channel: %v", err)
+			}
+			return true, fmt.Sprintf("Media message posted to channel %s", recipient)
+		}
+
 		resp, err := client.Upload(context.Background(), mediaData, mediaType)
 		if err != nil {
 			return false, fmt.Sprintf("Error uploading media: %v", err)
 		}
 
-		fmt.Println("Media uploaded", resp)
-
-		// Create the appropriate message type based on media type
+		msg := &waProto.Message{}
 		switch mediaType {
 		case whatsmeow.MediaImage:
 			msg.ImageMessage = &waProto.ImageMessage{
-				Caption:       proto.String(message),
+				Caption:       proto.String(req.Message),
 				Mimetype:      proto.String(mimeType),
 				URL:           &resp.URL,
 				DirectPath:    &resp.DirectPath,
@@ -304,25 +453,18 @@ func sendWhatsAppMessage(client *whatsmeow.Client, recipient string, message str
 				FileEncSHA256: resp.FileEncSHA256,
 				FileSHA256:    resp.FileSHA256,
 				FileLength:    &resp.FileLength,
+				ContextInfo:   contextInfo,
 			}
 		case whatsmeow.MediaAudio:
-			// Handle ogg audio files
-			var seconds uint32 = 30 // Default fallback
+			var seconds uint32 = 10
 			var waveform []byte = nil
-
-			// Try to analyze the ogg file
 			if strings.Contains(mimeType, "ogg") {
 				analyzedSeconds, analyzedWaveform, err := analyzeOggOpus(mediaData)
 				if err == nil {
 					seconds = analyzedSeconds
 					waveform = analyzedWaveform
-				} else {
-					return false, fmt.Sprintf("Failed to analyze Ogg Opus file: %v", err)
 				}
-			} else {
-				fmt.Printf("Not an Ogg Opus file: %s\n", mimeType)
 			}
-
 			msg.AudioMessage = &waProto.AudioMessage{
 				Mimetype:      proto.String(mimeType),
 				URL:           &resp.URL,
@@ -334,10 +476,11 @@ func sendWhatsAppMessage(client *whatsmeow.Client, recipient string, message str
 				Seconds:       proto.Uint32(seconds),
 				PTT:           proto.Bool(true),
 				Waveform:      waveform,
+				ContextInfo:   contextInfo,
 			}
 		case whatsmeow.MediaVideo:
 			msg.VideoMessage = &waProto.VideoMessage{
-				Caption:       proto.String(message),
+				Caption:       proto.String(req.Message),
 				Mimetype:      proto.String(mimeType),
 				URL:           &resp.URL,
 				DirectPath:    &resp.DirectPath,
@@ -345,11 +488,12 @@ func sendWhatsAppMessage(client *whatsmeow.Client, recipient string, message str
 				FileEncSHA256: resp.FileEncSHA256,
 				FileSHA256:    resp.FileSHA256,
 				FileLength:    &resp.FileLength,
+				ContextInfo:   contextInfo,
 			}
 		case whatsmeow.MediaDocument:
 			msg.DocumentMessage = &waProto.DocumentMessage{
-				Title:         proto.String(mediaPath[strings.LastIndex(mediaPath, "/")+1:]),
-				Caption:       proto.String(message),
+				Title:         proto.String(filename),
+				Caption:       proto.String(req.Message),
 				Mimetype:      proto.String(mimeType),
 				URL:           &resp.URL,
 				DirectPath:    &resp.DirectPath,
@@ -357,15 +501,36 @@ func sendWhatsAppMessage(client *whatsmeow.Client, recipient string, message str
 				FileEncSHA256: resp.FileEncSHA256,
 				FileSHA256:    resp.FileSHA256,
 				FileLength:    &resp.FileLength,
+				ContextInfo:   contextInfo,
 			}
 		}
-	} else {
-		msg.Conversation = proto.String(message)
+
+		_, err = client.SendMessage(context.Background(), recipientJID, msg)
+		if err != nil {
+			return false, fmt.Sprintf("Error sending media message: %v", err)
+		}
+		return true, fmt.Sprintf("Media message sent to %s", recipient)
 	}
 
-	// Send message
-	_, err = client.SendMessage(context.Background(), recipientJID, msg)
+	// Text message branch
+	msg := &waProto.Message{}
+	if recipientJID == types.StatusBroadcastJID {
+		msg.ExtendedTextMessage = &waProto.ExtendedTextMessage{
+			Text:           proto.String(req.Message),
+			BackgroundArgb: proto.Uint32(0xFF1E1E2E),
+		}
+	} else if isNewsletter {
+		msg.Conversation = proto.String(req.Message)
+	} else if contextInfo != nil {
+		msg.ExtendedTextMessage = &waProto.ExtendedTextMessage{
+			Text:        proto.String(req.Message),
+			ContextInfo: contextInfo,
+		}
+	} else {
+		msg.Conversation = proto.String(req.Message)
+	}
 
+	_, err = client.SendMessage(context.Background(), recipientJID, msg)
 	if err != nil {
 		return false, fmt.Sprintf("Error sending message: %v", err)
 	}
@@ -414,7 +579,7 @@ func extractMediaInfo(msg *waProto.Message) (mediaType string, filename string, 
 func handleMessage(client *whatsmeow.Client, messageStore *MessageStore, msg *events.Message, logger waLog.Logger) {
 	// Save message to database
 	chatJID := msg.Info.Chat.String()
-	sender := msg.Info.Sender.User
+	sender := msg.Info.Sender.ToNonAD().String()
 
 	// Get appropriate chat name (pass nil for conversation since we don't have one for regular messages)
 	name := GetChatName(client, messageStore, msg.Info.Chat, chatJID, nil, sender, logger)
@@ -437,6 +602,21 @@ func handleMessage(client *whatsmeow.Client, messageStore *MessageStore, msg *ev
 	}
 
 	// Store message in database
+	// Async webhook notification to AI Agent
+	dispatchWebhook(map[string]interface{}{
+		"id":          msg.Info.ID,
+		"chat_jid":    chatJID,
+		"chat_name":   name,
+		"sender":      sender,
+		"push_name":   msg.Info.PushName,
+		"content":     content,
+		"is_from_me":  msg.Info.IsFromMe,
+		"is_group":    msg.Info.IsGroup,
+		"media_type":  mediaType,
+		"filename":    filename,
+		"timestamp":   msg.Info.Timestamp.Format(time.RFC3339),
+	})
+
 	err = messageStore.StoreMessage(
 		msg.Info.ID,
 		chatJID,
@@ -746,51 +926,177 @@ h2{color:#00a884;margin-top:0;}ol{text-align:left;line-height:1.6;font-size:14px
 		})
 	})
 
-	// Handler for sending messages
-	http.HandleFunc("/api/send", func(w http.ResponseWriter, r *http.Request) {
-		// Only allow POST requests
+	// Unified handler for sending messages (text, quote replies, @mentions, base64 media, channels)
+	sendHandler := func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
 
-		// Parse the request body
 		var req SendMessageRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(w, "Invalid request format", http.StatusBadRequest)
 			return
 		}
 
-		// Validate request
+		if req.Recipient == "" && req.GroupId != "" {
+			req.Recipient = req.GroupId
+		}
+
 		if req.Recipient == "" {
 			http.Error(w, "Recipient is required", http.StatusBadRequest)
 			return
 		}
 
-		if req.Message == "" && req.MediaPath == "" {
-			http.Error(w, "Message or media path is required", http.StatusBadRequest)
+		if req.Message == "" && req.MediaPath == "" && req.MediaBase64 == "" {
+			http.Error(w, "Message or media is required", http.StatusBadRequest)
 			return
 		}
 
-		fmt.Println("Received request to send message", req.Message, req.MediaPath)
+		fmt.Println("Sending message to", req.Recipient, "len:", len(req.Message), "replyTo:", req.ReplyToID)
 
-		// Send the message
-		success, message := sendWhatsAppMessage(client, req.Recipient, req.Message, req.MediaPath)
-		fmt.Println("Message sent", success, message)
-		// Set response headers
+		success, message := sendWhatsAppMessage(client, messageStore, req)
 		w.Header().Set("Content-Type", "application/json")
-
-		// Set appropriate status code
 		if !success {
 			w.WriteHeader(http.StatusInternalServerError)
 		}
-
-		// Send response
 		json.NewEncoder(w).Encode(SendMessageResponse{
 			Success: success,
 			Message: message,
 		})
-	})
+	}
+	http.HandleFunc("/api/send", sendHandler)
+	http.HandleFunc("/send", sendHandler)
+
+	// Handler for emoji reactions (and reaction removal)
+	reactHandler := func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+
+		var req ReactRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "Invalid request format", http.StatusBadRequest)
+			return
+		}
+
+		if req.ChatJID == "" || req.MessageID == "" {
+			http.Error(w, "chat_jid and message_id are required", http.StatusBadRequest)
+			return
+		}
+
+		chatJID, err := types.ParseJID(req.ChatJID)
+		if err != nil {
+			http.Error(w, fmt.Sprintf("Invalid chat_jid: %v", err), http.StatusBadRequest)
+			return
+		}
+
+		if chatJID.Server == types.NewsletterServer {
+			serverID, err := strconv.Atoi(req.MessageID)
+			if err != nil {
+				http.Error(w, "Newsletter message_id must be integer server ID", http.StatusBadRequest)
+				return
+			}
+			err = client.NewsletterSendReaction(context.Background(), chatJID, serverID, req.Emoji, "")
+			if err != nil {
+				http.Error(w, fmt.Sprintf("Failed to react to channel message: %v", err), http.StatusInternalServerError)
+				return
+			}
+		} else {
+			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+			defer cancel()
+
+			var isFromMe bool
+			var senderStr string
+			_ = messageStore.db.QueryRow("SELECT sender, is_from_me FROM messages WHERE id = ? LIMIT 1", req.MessageID).Scan(&senderStr, &isFromMe)
+
+			var senderJID types.JID
+			if !isFromMe {
+				if req.Sender != "" {
+					senderStr = req.Sender
+				}
+				if senderStr != "" {
+					if strings.Contains(senderStr, "@") {
+						senderJID, _ = types.ParseJID(senderStr)
+					} else if len(senderStr) >= 14 {
+						senderJID = types.JID{User: senderStr, Server: "lid"}
+					} else {
+						senderJID = types.JID{User: senderStr, Server: "s.whatsapp.net"}
+					}
+				}
+			}
+			reactionMsg := client.BuildReaction(chatJID, senderJID, types.MessageID(req.MessageID), req.Emoji)
+			_, err = client.SendMessage(ctx, chatJID, reactionMsg)
+			if err != nil {
+				http.Error(w, fmt.Sprintf("Failed to send reaction: %v", err), http.StatusInternalServerError)
+				return
+			}
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"success": true,
+			"message": fmt.Sprintf("Reaction '%s' applied to message %s", req.Emoji, req.MessageID),
+		})
+	}
+	http.HandleFunc("/api/react", reactHandler)
+	http.HandleFunc("/react", reactHandler)
+
+	// Handler for listing subscribed channels/newsletters
+	channelsHandler := func(w http.ResponseWriter, r *http.Request) {
+		if !client.IsConnected() {
+			http.Error(w, "Not connected to WhatsApp", http.StatusServiceUnavailable)
+			return
+		}
+
+		newsletters, err := client.GetSubscribedNewsletters(context.Background())
+		if err != nil {
+			http.Error(w, fmt.Sprintf("Failed to get newsletters: %v", err), http.StatusInternalServerError)
+			return
+		}
+
+		type ChannelItem struct {
+			JID         string `json:"jid"`
+			Name        string `json:"name"`
+			Description string `json:"description"`
+			Role        string `json:"role"`
+			Subscribers int    `json:"subscribers"`
+			InviteCode  string `json:"invite_code"`
+			IsAdmin     bool   `json:"is_admin"`
+		}
+
+		var result []ChannelItem
+		for _, nl := range newsletters {
+			role := ""
+			isAdmin := false
+			if nl.ViewerMeta != nil {
+				role = string(nl.ViewerMeta.Role)
+				rLower := strings.ToLower(role)
+				if rLower == "admin" || rLower == "owner" {
+					isAdmin = true
+				}
+			}
+			result = append(result, ChannelItem{
+				JID:         nl.ID.String(),
+				Name:        nl.ThreadMeta.Name.Text,
+				Description: nl.ThreadMeta.Description.Text,
+				Role:        role,
+				Subscribers: nl.ThreadMeta.SubscriberCount,
+				InviteCode:  nl.ThreadMeta.InviteCode,
+				IsAdmin:     isAdmin,
+			})
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"success":  true,
+			"count":    len(result),
+			"channels": result,
+		})
+	}
+	http.HandleFunc("/api/channels", channelsHandler)
+	http.HandleFunc("/channels", channelsHandler)
 
 	// Handler for downloading media
 	http.HandleFunc("/api/download", func(w http.ResponseWriter, r *http.Request) {
@@ -844,6 +1150,781 @@ h2{color:#00a884;margin-top:0;}ol{text-align:left;line-height:1.6;font-size:14px
 	})
 
 	// Start the server
+	
+	// Handler for listing chats and groups
+	http.HandleFunc("/api/chats", func(w http.ResponseWriter, r *http.Request) {
+		chatType := r.URL.Query().Get("type")
+		query := r.URL.Query().Get("query")
+		limitStr := r.URL.Query().Get("limit")
+		limit := 100
+		if l, err := strconv.Atoi(limitStr); err == nil && l > 0 && l <= 500 {
+			limit = l
+		}
+
+		var totalGroups int
+		_ = messageStore.db.QueryRow("SELECT count(1) FROM chats WHERE jid LIKE '%@g.us'").Scan(&totalGroups)
+
+		var totalDirect int
+		_ = messageStore.db.QueryRow("SELECT count(1) FROM chats WHERE jid LIKE '%@s.whatsapp.net'").Scan(&totalDirect)
+
+		var totalChats int
+		_ = messageStore.db.QueryRow("SELECT count(1) FROM chats").Scan(&totalChats)
+
+		sqlQuery := "SELECT jid, COALESCE(name, ''), last_message_time FROM chats WHERE 1=1"
+		var args []interface{}
+		if chatType == "group" {
+			sqlQuery += " AND jid LIKE '%@g.us'"
+		} else if chatType == "direct" {
+			sqlQuery += " AND jid LIKE '%@s.whatsapp.net'"
+		}
+		if query != "" {
+			sqlQuery += " AND LOWER(name) LIKE LOWER(?)"
+			args = append(args, "%"+query+"%")
+		}
+		sqlQuery += " ORDER BY last_message_time DESC LIMIT ?"
+		args = append(args, limit)
+
+		rows, err := messageStore.db.Query(sqlQuery, args...)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		defer rows.Close()
+
+		type ChatItem struct {
+			JID             string `json:"jid"`
+			Name            string `json:"name"`
+			LastMessageTime string `json:"last_message_time"`
+			IsGroup         bool   `json:"is_group"`
+		}
+		var chats []ChatItem
+		for rows.Next() {
+			var c ChatItem
+			var name string
+			var t sql.NullTime
+			if err := rows.Scan(&c.JID, &name, &t); err == nil {
+				c.Name = name
+				c.IsGroup = strings.HasSuffix(c.JID, "@g.us")
+				if t.Valid {
+					c.LastMessageTime = t.Time.Format(time.RFC3339)
+				}
+				chats = append(chats, c)
+			}
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"success":      true,
+			"total_chats":  totalChats,
+			"total_groups": totalGroups,
+			"total_direct": totalDirect,
+			"count":        len(chats),
+			"chats":        chats,
+		})
+	})
+
+	// Handler for querying messages
+	http.HandleFunc("/api/messages", func(w http.ResponseWriter, r *http.Request) {
+		chatJID := r.URL.Query().Get("chat_jid")
+		query := r.URL.Query().Get("query")
+		limitStr := r.URL.Query().Get("limit")
+		limit := 30
+		if l, err := strconv.Atoi(limitStr); err == nil && l > 0 && l <= 500 {
+			limit = l
+		}
+
+		sqlQuery := `SELECT m.id, m.chat_jid, COALESCE(c.name, ''), m.sender, m.content, m.timestamp, m.is_from_me, COALESCE(m.media_type, '')
+			FROM messages m
+			LEFT JOIN chats c ON m.chat_jid = c.jid
+			WHERE 1=1`
+		var args []interface{}
+		if chatJID != "" {
+			sqlQuery += " AND m.chat_jid = ?"
+			args = append(args, chatJID)
+		}
+		if query != "" {
+			sqlQuery += " AND LOWER(m.content) LIKE LOWER(?)"
+			args = append(args, "%"+query+"%")
+		}
+		offsetStr := r.URL.Query().Get("offset")
+		before := r.URL.Query().Get("before")
+		after := r.URL.Query().Get("after")
+		offset := 0
+		if o, err := strconv.Atoi(offsetStr); err == nil && o >= 0 {
+			offset = o
+		}
+		if before != "" {
+			sqlQuery += " AND m.timestamp < ?"
+			args = append(args, before)
+		}
+		if after != "" {
+			sqlQuery += " AND m.timestamp > ?"
+			args = append(args, after)
+		}
+		sqlQuery += " ORDER BY m.timestamp DESC LIMIT ? OFFSET ?"
+		args = append(args, limit, offset)
+
+		rows, err := messageStore.db.Query(sqlQuery, args...)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		defer rows.Close()
+
+		type MsgItem struct {
+			ID        string `json:"id"`
+			ChatJID   string `json:"chat_jid"`
+			ChatName  string `json:"chat_name"`
+			Sender    string `json:"sender"`
+			Content   string `json:"content"`
+			Timestamp string `json:"timestamp"`
+			IsFromMe  bool   `json:"is_from_me"`
+			MediaType string `json:"media_type"`
+		}
+		var msgs []MsgItem
+		for rows.Next() {
+			var m MsgItem
+			var t time.Time
+			if err := rows.Scan(&m.ID, &m.ChatJID, &m.ChatName, &m.Sender, &m.Content, &t, &m.IsFromMe, &m.MediaType); err == nil {
+				m.Timestamp = t.Format(time.RFC3339)
+				msgs = append(msgs, m)
+			}
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"success":  true,
+			"count":    len(msgs),
+			"messages": msgs,
+		})
+	})
+
+	
+	// Handler for Chat Presence ("typing...", "recording audio...", "paused")
+	type PresenceReq struct {
+		ChatJID string `json:"chat_jid"`
+		State   string `json:"state"` // "composing", "recording", "paused"
+	}
+	presenceHandler := func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		var req PresenceReq
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "Invalid json", http.StatusBadRequest)
+			return
+		}
+		if req.ChatJID == "" {
+			http.Error(w, "chat_jid is required", http.StatusBadRequest)
+			return
+		}
+		chatJID, err := types.ParseJID(req.ChatJID)
+		if err != nil {
+			http.Error(w, fmt.Sprintf("Invalid chat_jid: %v", err), http.StatusBadRequest)
+			return
+		}
+		state := types.ChatPresenceComposing
+		media := types.ChatPresenceMediaText
+		switch strings.ToLower(req.State) {
+		case "recording":
+			state = types.ChatPresenceComposing
+			media = types.ChatPresenceMediaAudio
+		case "paused", "stop":
+			state = types.ChatPresencePaused
+		default:
+			state = types.ChatPresenceComposing
+			media = types.ChatPresenceMediaText
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		err = client.SendChatPresence(ctx, chatJID, state, media)
+		if err != nil {
+			http.Error(w, fmt.Sprintf("Failed to send presence: %v", err), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"success":  true,
+			"chat_jid": req.ChatJID,
+			"state":    req.State,
+		})
+	}
+	http.HandleFunc("/api/presence", presenceHandler)
+	http.HandleFunc("/presence", presenceHandler)
+
+	// Handler for Mark as Read (Blue Ticks)
+	type MarkReadReq struct {
+		ChatJID   string `json:"chat_jid"`
+		MessageID string `json:"message_id"`
+		Sender    string `json:"sender,omitempty"`
+	}
+	markReadHandler := func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		var req MarkReadReq
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "Invalid json", http.StatusBadRequest)
+			return
+		}
+		if req.ChatJID == "" || req.MessageID == "" {
+			http.Error(w, "chat_jid and message_id are required", http.StatusBadRequest)
+			return
+		}
+		chatJID, err := types.ParseJID(req.ChatJID)
+		if err != nil {
+			http.Error(w, fmt.Sprintf("Invalid chat_jid: %v", err), http.StatusBadRequest)
+			return
+		}
+		var senderJID types.JID
+		senderStr := req.Sender
+		if senderStr == "" {
+			_ = messageStore.db.QueryRow("SELECT sender FROM messages WHERE id = ? LIMIT 1", req.MessageID).Scan(&senderStr)
+		}
+		if senderStr != "" {
+			if strings.Contains(senderStr, "@") {
+				senderJID, _ = types.ParseJID(senderStr)
+			} else if len(senderStr) >= 14 {
+				senderJID = types.JID{User: senderStr, Server: "lid"}
+			} else {
+				senderJID = types.JID{User: senderStr, Server: "s.whatsapp.net"}
+			}
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		err = client.MarkRead(ctx, []types.MessageID{types.MessageID(req.MessageID)}, time.Now(), chatJID, senderJID)
+		if err != nil {
+			http.Error(w, fmt.Sprintf("Failed to mark read: %v", err), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"success":    true,
+			"chat_jid":   req.ChatJID,
+			"message_id": req.MessageID,
+		})
+	}
+	http.HandleFunc("/api/mark-read", markReadHandler)
+	http.HandleFunc("/mark-read", markReadHandler)
+
+	// Handler for Group Info & Member/Participant List
+	http.HandleFunc("/api/group/info", func(w http.ResponseWriter, r *http.Request) {
+		groupJIDStr := r.URL.Query().Get("group_jid")
+		if groupJIDStr == "" {
+			http.Error(w, "group_jid is required", http.StatusBadRequest)
+			return
+		}
+		if !strings.Contains(groupJIDStr, "@") {
+			groupJIDStr = groupJIDStr + "@g.us"
+		}
+		groupJID, err := types.ParseJID(groupJIDStr)
+		if err != nil {
+			http.Error(w, fmt.Sprintf("Invalid group_jid: %v", err), http.StatusBadRequest)
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		info, err := client.GetGroupInfo(ctx, groupJID)
+		if err != nil {
+			http.Error(w, fmt.Sprintf("Failed to get group info: %v", err), http.StatusInternalServerError)
+			return
+		}
+		type ParticipantItem struct {
+			JID          string `json:"jid"`
+			PhoneNumber  string `json:"phone_number"`
+			LID          string `json:"lid"`
+			IsAdmin      bool   `json:"is_admin"`
+			IsSuperAdmin bool   `json:"is_superadmin"`
+			DisplayName  string `json:"display_name,omitempty"`
+		}
+		var participants []ParticipantItem
+		for _, p := range info.Participants {
+			participants = append(participants, ParticipantItem{
+				JID:          p.JID.String(),
+				PhoneNumber:  p.PhoneNumber.String(),
+				LID:          p.LID.String(),
+				IsAdmin:      p.IsAdmin,
+				IsSuperAdmin: p.IsSuperAdmin,
+				DisplayName:  p.DisplayName,
+			})
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"success":           true,
+			"jid":               info.JID.String(),
+			"name":              info.GroupName.Name,
+			"topic":             info.GroupTopic.Topic,
+			"owner_jid":         info.OwnerJID.String(),
+			"participant_count": len(participants),
+			"participants":      participants,
+		})
+	})
+
+	// Handler for setting / getting real-time incoming webhook URL
+	http.HandleFunc("/api/webhook/config", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			var req struct {
+				WebhookURL string `json:"webhook_url"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&req); err == nil {
+				setWebhookURL(req.WebhookURL)
+			}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"success":     true,
+			"webhook_url": getWebhookURL(),
+		})
+	})
+
+
+	// Handler for Creating a WhatsApp Group or Community
+	type CreateGroupReq struct {
+		Name         string   `json:"name"`
+		Participants []string `json:"participants"`
+		IsCommunity  bool     `json:"is_community,omitempty"`
+	}
+	http.HandleFunc("/api/group/create", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		var req CreateGroupReq
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "Invalid json", http.StatusBadRequest)
+			return
+		}
+		if req.Name == "" {
+			http.Error(w, "name is required", http.StatusBadRequest)
+			return
+		}
+		var pJIDs []types.JID
+		for _, p := range req.Participants {
+			p = strings.TrimSpace(p)
+			if p == "" {
+				continue
+			}
+			if !strings.Contains(p, "@") {
+				p = p + "@s.whatsapp.net"
+			}
+			jid, err := types.ParseJID(p)
+			if err == nil {
+				pJIDs = append(pJIDs, jid)
+			}
+		}
+		createReq := whatsmeow.ReqCreateGroup{
+			Name:         req.Name,
+			Participants: pJIDs,
+		}
+		if req.IsCommunity {
+			createReq.GroupParent = types.GroupParent{IsParent: true}
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		info, err := client.CreateGroup(ctx, createReq)
+		if err != nil {
+			http.Error(w, fmt.Sprintf("Failed to create group: %v", err), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"success":      true,
+			"group_jid":    info.JID.String(),
+			"name":         info.GroupName.Name,
+			"is_community": req.IsCommunity,
+		})
+	})
+
+	// Handler for Getting Group Invite Link
+	http.HandleFunc("/api/group/invite-link", func(w http.ResponseWriter, r *http.Request) {
+		groupJIDStr := r.URL.Query().Get("group_jid")
+		if groupJIDStr == "" {
+			http.Error(w, "group_jid is required", http.StatusBadRequest)
+			return
+		}
+		if !strings.Contains(groupJIDStr, "@") {
+			groupJIDStr = groupJIDStr + "@g.us"
+		}
+		groupJID, err := types.ParseJID(groupJIDStr)
+		if err != nil {
+			http.Error(w, fmt.Sprintf("Invalid group_jid: %v", err), http.StatusBadRequest)
+			return
+		}
+		reset := r.URL.Query().Get("reset") == "true"
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		link, err := client.GetGroupInviteLink(ctx, groupJID, reset)
+		if err != nil {
+			http.Error(w, fmt.Sprintf("Failed to get invite link: %v", err), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"success":     true,
+			"group_jid":   groupJIDStr,
+			"invite_link": link,
+		})
+	})
+
+	// Handler for Updating Group Participants (Add, Remove, Promote, Demote)
+	type UpdateParticipantsReq struct {
+		GroupJID     string   `json:"group_jid"`
+		Participants []string `json:"participants"`
+		Action       string   `json:"action"` // "add", "remove", "promote", "demote"
+	}
+	http.HandleFunc("/api/group/participants", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		var req UpdateParticipantsReq
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "Invalid json", http.StatusBadRequest)
+			return
+		}
+		if req.GroupJID == "" || len(req.Participants) == 0 {
+			http.Error(w, "group_jid and participants are required", http.StatusBadRequest)
+			return
+		}
+		groupJIDStr := req.GroupJID
+		if !strings.Contains(groupJIDStr, "@") {
+			groupJIDStr = groupJIDStr + "@g.us"
+		}
+		groupJID, err := types.ParseJID(groupJIDStr)
+		if err != nil {
+			http.Error(w, fmt.Sprintf("Invalid group_jid: %v", err), http.StatusBadRequest)
+			return
+		}
+		var pJIDs []types.JID
+		for _, p := range req.Participants {
+			p = strings.TrimSpace(p)
+			if p == "" {
+				continue
+			}
+			if !strings.Contains(p, "@") {
+				p = p + "@s.whatsapp.net"
+			}
+			jid, err := types.ParseJID(p)
+			if err == nil {
+				pJIDs = append(pJIDs, jid)
+			}
+		}
+		var act whatsmeow.ParticipantChange
+		switch strings.ToLower(req.Action) {
+		case "add":
+			act = whatsmeow.ParticipantChangeAdd
+		case "remove":
+			act = whatsmeow.ParticipantChangeRemove
+		case "promote":
+			act = whatsmeow.ParticipantChangePromote
+		case "demote":
+			act = whatsmeow.ParticipantChangeDemote
+		default:
+			http.Error(w, "action must be 'add', 'remove', 'promote', or 'demote'", http.StatusBadRequest)
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		res, err := client.UpdateGroupParticipants(ctx, groupJID, pJIDs, act)
+		if err != nil {
+			http.Error(w, fmt.Sprintf("Failed to update participants: %v", err), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"success":      true,
+			"group_jid":    groupJIDStr,
+			"action":       req.Action,
+			"results":      res,
+		})
+	})
+
+	// Handler for Changing Group Photo / Icon
+	type SetGroupPhotoReq struct {
+		GroupJID    string `json:"group_jid"`
+		PhotoBase64 string `json:"photo_base64"`
+	}
+	http.HandleFunc("/api/group/photo", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		var req SetGroupPhotoReq
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "Invalid json", http.StatusBadRequest)
+			return
+		}
+		if req.GroupJID == "" {
+			http.Error(w, "group_jid is required", http.StatusBadRequest)
+			return
+		}
+		groupJIDStr := req.GroupJID
+		if !strings.Contains(groupJIDStr, "@") {
+			groupJIDStr = groupJIDStr + "@g.us"
+		}
+		groupJID, err := types.ParseJID(groupJIDStr)
+		if err != nil {
+			http.Error(w, fmt.Sprintf("Invalid group_jid: %v", err), http.StatusBadRequest)
+			return
+		}
+		var imgBytes []byte
+		if req.PhotoBase64 != "" {
+			b64Clean := req.PhotoBase64
+			if idx := strings.Index(b64Clean, ","); idx != -1 {
+				b64Clean = b64Clean[idx+1:]
+			}
+			imgBytes, err = base64.StdEncoding.DecodeString(b64Clean)
+			if err != nil {
+				http.Error(w, fmt.Sprintf("Invalid photo_base64: %v", err), http.StatusBadRequest)
+				return
+			}
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		pictureID, err := client.SetGroupPhoto(ctx, groupJID, imgBytes)
+		if err != nil {
+			http.Error(w, fmt.Sprintf("Failed to set group photo: %v", err), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"success":    true,
+			"group_jid":  groupJIDStr,
+			"picture_id": pictureID,
+		})
+	})
+
+	// Handler for Changing Group Description / Topic
+	type SetGroupTopicReq struct {
+		GroupJID string `json:"group_jid"`
+		Topic    string `json:"topic"`
+	}
+	http.HandleFunc("/api/group/topic", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		var req SetGroupTopicReq
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "Invalid json", http.StatusBadRequest)
+			return
+		}
+		if req.GroupJID == "" {
+			http.Error(w, "group_jid is required", http.StatusBadRequest)
+			return
+		}
+		groupJIDStr := req.GroupJID
+		if !strings.Contains(groupJIDStr, "@") {
+			groupJIDStr = groupJIDStr + "@g.us"
+		}
+		groupJID, err := types.ParseJID(groupJIDStr)
+		if err != nil {
+			http.Error(w, fmt.Sprintf("Invalid group_jid: %v", err), http.StatusBadRequest)
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		err = client.SetGroupTopic(ctx, groupJID, "", "", req.Topic)
+		if err != nil {
+			http.Error(w, fmt.Sprintf("Failed to set group topic: %v", err), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"success":   true,
+			"group_jid": groupJIDStr,
+			"topic":     req.Topic,
+		})
+	})
+
+	// Handler for Renaming Group (Subject)
+	type SetGroupNameReq struct {
+		GroupJID string `json:"group_jid"`
+		Name     string `json:"name"`
+	}
+	http.HandleFunc("/api/group/name", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		var req SetGroupNameReq
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "Invalid json", http.StatusBadRequest)
+			return
+		}
+		if req.GroupJID == "" || req.Name == "" {
+			http.Error(w, "group_jid and name are required", http.StatusBadRequest)
+			return
+		}
+		groupJIDStr := req.GroupJID
+		if !strings.Contains(groupJIDStr, "@") {
+			groupJIDStr = groupJIDStr + "@g.us"
+		}
+		groupJID, err := types.ParseJID(groupJIDStr)
+		if err != nil {
+			http.Error(w, fmt.Sprintf("Invalid group_jid: %v", err), http.StatusBadRequest)
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		err = client.SetGroupName(ctx, groupJID, req.Name)
+		if err != nil {
+			http.Error(w, fmt.Sprintf("Failed to set group name: %v", err), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"success":   true,
+			"group_jid": groupJIDStr,
+			"name":      req.Name,
+		})
+	})
+
+	// Handler for Linking Group to Community
+	type LinkCommunityReq struct {
+		CommunityJID string `json:"community_jid"`
+		GroupJID     string `json:"group_jid"`
+	}
+
+	// Handler for Revoking/Deleting a message (for everyone or admin delete in group)
+	type DeleteMsgReq struct {
+		ChatJID   string `json:"chat_jid"`
+		MessageID string `json:"message_id"`
+		SenderJID string `json:"sender_jid,omitempty"`
+	}
+	http.HandleFunc("/api/message/delete", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		var req DeleteMsgReq
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "Invalid json", http.StatusBadRequest)
+			return
+		}
+		if req.ChatJID == "" || req.MessageID == "" {
+			http.Error(w, "chat_jid and message_id required", http.StatusBadRequest)
+			return
+		}
+		chat, err := types.ParseJID(req.ChatJID)
+		if err != nil {
+			http.Error(w, "invalid chat_jid: "+err.Error(), http.StatusBadRequest)
+			return
+		}
+		sender := types.EmptyJID
+		if req.SenderJID != "" {
+			if s, err := types.ParseJID(req.SenderJID); err == nil {
+				sender = s
+			}
+		}
+		revokeMsg := client.BuildRevoke(chat, sender, req.MessageID)
+		resp, err := client.SendMessage(context.Background(), chat, revokeMsg)
+		if err != nil {
+			fmt.Printf("Failed to delete/revoke message %s in %s: %v", req.MessageID, req.ChatJID, err)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusInternalServerError)
+			json.NewEncoder(w).Encode(map[string]interface{}{"success": false, "error": err.Error()})
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"success":    true,
+			"chat_jid":   req.ChatJID,
+			"message_id": req.MessageID,
+			"timestamp":  resp.Timestamp,
+		})
+	})
+
+	// Handler for Blocking / Unblocking a contact
+	type BlockUserReq struct {
+		JID    string `json:"jid"`
+		Action string `json:"action"` // "block" or "unblock"
+	}
+	http.HandleFunc("/api/user/block", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		var req BlockUserReq
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "Invalid json", http.StatusBadRequest)
+			return
+		}
+		if req.JID == "" {
+			http.Error(w, "jid required", http.StatusBadRequest)
+			return
+		}
+		targetJID, err := types.ParseJID(req.JID)
+		if err != nil {
+			http.Error(w, "invalid jid: "+err.Error(), http.StatusBadRequest)
+			return
+		}
+		action := events.BlocklistChangeActionBlock
+		if req.Action == "unblock" {
+			action = events.BlocklistChangeActionUnblock
+		}
+		blocklist, err := client.UpdateBlocklist(context.Background(), targetJID, action, "")
+		if err != nil {
+			fmt.Printf("Failed to update blocklist for %s (%s): %v", req.JID, req.Action, err)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusInternalServerError)
+			json.NewEncoder(w).Encode(map[string]interface{}{"success": false, "error": err.Error()})
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"success":   true,
+			"jid":       req.JID,
+			"action":    req.Action,
+			"blocklist": blocklist,
+		})
+	})
+
+	http.HandleFunc("/api/community/link", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		var req LinkCommunityReq
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "Invalid json", http.StatusBadRequest)
+			return
+		}
+		cStr := req.CommunityJID
+		if !strings.Contains(cStr, "@") {
+			cStr = cStr + "@g.us"
+		}
+		gStr := req.GroupJID
+		if !strings.Contains(gStr, "@") {
+			gStr = gStr + "@g.us"
+		}
+		cJID, err := types.ParseJID(cStr)
+		if err != nil {
+			http.Error(w, fmt.Sprintf("Invalid community_jid: %v", err), http.StatusBadRequest)
+			return
+		}
+		gJID, err := types.ParseJID(gStr)
+		if err != nil {
+			http.Error(w, fmt.Sprintf("Invalid group_jid: %v", err), http.StatusBadRequest)
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		err = client.LinkGroup(ctx, cJID, gJID)
+		if err != nil {
+			http.Error(w, fmt.Sprintf("Failed to link group to community: %v", err), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"success":       true,
+			"community_jid": cStr,
+			"group_jid":     gStr,
+		})
+	})
+
 	serverAddr := fmt.Sprintf(":%d", port)
 	fmt.Printf("Starting REST API server on %s...\n", serverAddr)
 
@@ -865,13 +1946,13 @@ func main() {
 
 	// Create directory for database if it doesn't exist
 	if err := os.MkdirAll("store", 0755); err != nil {
-		logger.Errorf("Failed to create store directory: %v", err)
+		fmt.Printf("Failed to create store directory: %v", err)
 		return
 	}
 
 	container, err := sqlstore.New(context.Background(), "sqlite3", "file:store/whatsapp.db?_foreign_keys=on", dbLog)
 	if err != nil {
-		logger.Errorf("Failed to connect to database: %v", err)
+		fmt.Printf("Failed to connect to database: %v", err)
 		return
 	}
 
@@ -883,7 +1964,7 @@ func main() {
 			deviceStore = container.NewDevice()
 			logger.Infof("Created new device")
 		} else {
-			logger.Errorf("Failed to get device: %v", err)
+			fmt.Printf("Failed to get device: %v", err)
 			return
 		}
 	}
@@ -891,14 +1972,14 @@ func main() {
 	// Create client instance
 	client := whatsmeow.NewClient(deviceStore, logger)
 	if client == nil {
-		logger.Errorf("Failed to create WhatsApp client")
+		fmt.Printf("Failed to create WhatsApp client")
 		return
 	}
 
 	// Initialize message store
 	messageStore, err := NewMessageStore()
 	if err != nil {
-		logger.Errorf("Failed to initialize message store: %v", err)
+		fmt.Printf("Failed to initialize message store: %v", err)
 		return
 	}
 	defer messageStore.Close()
@@ -912,6 +1993,36 @@ func main() {
 		case *events.Message:
 			// Process regular messages
 			handleMessage(client, messageStore, v, logger)
+
+		case *events.GroupInfo:
+			// Real-time group join/leave events for auto-moderation / welcome bots
+			if len(v.Join) > 0 {
+				joinedUsers := make([]string, len(v.Join))
+				for i, u := range v.Join {
+					joinedUsers[i] = u.String()
+				}
+				logger.Infof("🔔 Group Join Event: Group=%s JoinedUsers=%v Reason=%s", v.JID.String(), joinedUsers, v.JoinReason)
+				dispatchWebhook(map[string]interface{}{
+					"event":       "group_participant_join",
+					"group_jid":   v.JID.String(),
+					"users":       joinedUsers,
+					"join_reason": v.JoinReason,
+					"timestamp":   v.Timestamp.Format(time.RFC3339),
+				})
+			}
+			if len(v.Leave) > 0 {
+				leftUsers := make([]string, len(v.Leave))
+				for i, u := range v.Leave {
+					leftUsers[i] = u.String()
+				}
+				logger.Infof("🔔 Group Leave Event: Group=%s LeftUsers=%v", v.JID.String(), leftUsers)
+				dispatchWebhook(map[string]interface{}{
+					"event":     "group_participant_leave",
+					"group_jid": v.JID.String(),
+					"users":     leftUsers,
+					"timestamp": v.Timestamp.Format(time.RFC3339),
+				})
+			}
 
 		case *events.HistorySync:
 			// Process history sync events
@@ -934,7 +2045,7 @@ func main() {
 		qrChan, _ := client.GetQRChannel(context.Background())
 		err = client.Connect()
 		if err != nil {
-			logger.Errorf("Failed to connect: %v", err)
+			fmt.Printf("Failed to connect: %v", err)
 		} else {
 			go func() {
 				for evt := range qrChan {
@@ -959,7 +2070,7 @@ func main() {
 		// Already logged in, just connect
 		err = client.Connect()
 		if err != nil {
-			logger.Errorf("Failed to connect: %v", err)
+			fmt.Printf("Failed to connect: %v", err)
 		} else {
 			connected <- true
 		}
