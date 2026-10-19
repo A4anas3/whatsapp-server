@@ -1,8 +1,8 @@
 """
 Unified Messaging MCP Server (WhatsApp + Telegram)
 Exposes both WhatsApp tools and Telegram tools under clean, unambiguous prefixes:
-- whatsapp_* : Full suite of 32 tools for WhatsApp messaging, groups, channels, contacts, moderation, and auth
-- telegram_* : Full suite of 41 tools for Telegram MTProto 1-on-1, channels, groups, topics, polls, muting, and bot management
+- whatsapp_* : Consolidated suite of 18 tools for WhatsApp messaging, groups, channels, contacts, moderation, and auth
+- telegram_* : Consolidated suite of 21 tools for Telegram MTProto 1-on-1, channels, groups, topics, polls, muting, and bot management
 """
 import os
 import sys

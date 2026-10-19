@@ -1,4 +1,5 @@
 import asyncio
+import os
 from typing import Optional, List, Dict, Any
 try:
     from mcp.server.fastmcp import FastMCP
@@ -6,6 +7,7 @@ try:
 except (ImportError, ModuleNotFoundError):
     from mcp.server.mcpserver import MCPServer
     mcp = MCPServer("telegram")
+
 from tools.messaging import (
     send_message as _send_msg,
     edit_message as _edit_msg,
@@ -62,125 +64,99 @@ from tools.bot import (
 
 
 # =========================================================================
-# 1. MESSAGING & CONVERSATION TOOLS
+# 1. MESSAGING TOOLS (Unified text + media)
 # =========================================================================
 
 @mcp.tool()
 async def telegram_send_message(
     target: str,
-    text: str,
+    text: str = "",
+    file_path: Optional[str] = None,
     reply_to_msg_id: Optional[int] = None,
     topic_id: Optional[int] = None,
     typing_delay: Optional[float] = None,
     account: str = "default"
 ) -> Dict[str, Any]:
-    """Send a message on Telegram to a @username, phone number, chat ID, or forum topic.
-    
-    Args:
-        target: Recipient @username, phone number (+91...), or numeric chat/channel ID.
-        text: Message content (Markdown or plain text).
-        reply_to_msg_id: Optional message ID to reply directly to.
-        topic_id: Optional topic ID if sending to a forum supergroup.
-        typing_delay: Optional delay in seconds simulating typing presence (default: random 10-20s). Pass 0 to send instantly.
-        account: Account identifier (e.g. 'default', 'account_1', 'account_2').
+    """Send a message to a Telegram @username, phone number, chat ID, or forum topic.
+    If file_path is provided, sends the file (image, video, PDF, audio) with text as caption.
     """
+    if file_path:
+        return await _send_file(target, file_path, caption=text, topic_id=topic_id, account=account)
     return await _send_msg(target, text, reply_to_msg_id, topic_id, typing_delay, account)
 
 
 @mcp.tool()
-async def telegram_send_file(
+async def telegram_message_action(
     chat_id: str,
-    file_path: str,
-    caption: str = "",
-    topic_id: Optional[int] = None,
+    action: str,
+    message_id: Optional[int] = None,
+    message_ids: Optional[List[int]] = None,
+    text: Optional[str] = None,
+    reaction: str = "👍",
+    to_chat: Optional[str] = None,
+    notify: bool = True,
+    unpin_all: bool = False,
+    max_id: Optional[int] = None,
+    revoke: bool = True,
     account: str = "default"
 ) -> Dict[str, Any]:
-    """Send an image, PDF document, voice audio, or file attachment to a Telegram chat with caption.
-    
-    Args:
-        chat_id: Recipient username, phone number, or chat ID.
-        file_path: Local absolute or relative path to the file.
-        caption: Optional text caption for the file.
-        topic_id: Optional forum topic thread ID.
-        account: Account identifier.
+    """Perform action on existing messages:
+    action: 'edit' (edit message text), 'delete' (revoke/delete messages), 'react' (add/clear emoji reaction), 'pin' (pin message), 'unpin' (unpin message or unpin_all), 'forward' (forward messages to to_chat), 'mark_read' (mark read up to max_id).
     """
-    return await _send_file(chat_id, file_path, caption, topic_id, account)
-
-
-@mcp.tool()
-async def telegram_react_to_message(
-    chat_id: str,
-    message_id: int,
-    emoji: str = "👍",
-    account: str = "default"
-) -> Dict[str, Any]:
-    """React with an emoji (e.g. 👍, ❤️, 🔥, 🚀, 👏) to any Telegram message, or pass emoji='' to remove.
-    
-    Args:
-        chat_id: Target chat username or numeric ID.
-        message_id: ID of the message to react to.
-        emoji: Emoji string (e.g. '👍', '❤️', '🔥') or empty string '' to remove reaction.
-        account: Account identifier.
-    """
-    return await _react_msg(chat_id, message_id, emoji, account)
+    if action == "edit":
+        if message_id is None or text is None:
+            return {"success": False, "error": "message_id and text required for edit"}
+        return await _edit_msg(chat_id, message_id, text, account)
+    elif action == "delete":
+        mids = message_ids or ([message_id] if message_id is not None else [])
+        if not mids:
+            return {"success": False, "error": "message_id or message_ids required for delete"}
+        return await _delete_msg(chat_id, mids, revoke, account)
+    elif action == "react":
+        if message_id is None:
+            return {"success": False, "error": "message_id required for react"}
+        return await _react_msg(chat_id, message_id, reaction, account)
+    elif action == "pin":
+        if message_id is None:
+            return {"success": False, "error": "message_id required for pin"}
+        return await _pin_msg(chat_id, message_id, notify, account)
+    elif action == "unpin":
+        mid = None if unpin_all else message_id
+        return await _unpin_msg(chat_id, mid, account)
+    elif action == "forward":
+        mids = message_ids or ([message_id] if message_id is not None else [])
+        if not mids or not to_chat:
+            return {"success": False, "error": "message_ids and to_chat required for forward"}
+        return await _forward_msg(chat_id, mids, to_chat, account)
+    elif action == "mark_read":
+        return await _mark_read(chat_id, max_id, account)
+    else:
+        return {"success": False, "error": f"Unknown action '{action}'"}
 
 
 @mcp.tool()
 async def telegram_set_typing(
     chat_id: str,
     action: str = "typing",
-    duration: float = 3.0,
     account: str = "default"
 ) -> Dict[str, Any]:
-    """Simulate human presence in Telegram: 'typing', 'record-audio', 'upload-photo', 'upload-document'.
-    
-    Args:
-        chat_id: Target chat or user.
-        action: Presence action: 'typing', 'record-audio', 'upload-photo', 'upload-document'.
-        duration: Seconds to show status (default 3.0s).
-        account: Account identifier.
-    """
-    return await _set_typing(chat_id, action, duration, account)
+    """Broadcast live typing or media presence indicator ('typing', 'photo', 'document', 'audio', 'cancel')."""
+    return await _set_typing(chat_id, action, account)
 
 
-@mcp.tool()
-async def telegram_mark_read(
-    chat_id: str,
-    max_id: Optional[int] = None,
-    message_ids: Optional[List[int]] = None,
-    account: str = "default"
-) -> Dict[str, Any]:
-    """Mark incoming Telegram messages as read, triggering double ticks (seen) for the sender.
-    
-    Args:
-        chat_id: Target chat or user.
-        max_id: Optional message ID up to which to mark as read.
-        message_ids: Optional specific list of message IDs to mark as read.
-        account: Account identifier.
-    """
-    return await _mark_read(chat_id, max_id, message_ids, account)
-
+# =========================================================================
+# 2. DIALOGS, HISTORY & MEDIA RETRIEVAL
+# =========================================================================
 
 @mcp.tool()
 async def telegram_list_dialogs(
-    limit: int = 50,
-    dialog_type: Optional[str] = None,
-    query: Optional[str] = None,
-    unread_only: bool = False,
-    expand_topics: bool = False,
+    limit: int = 30,
+    filter_type: str = "all",
+    search_query: Optional[str] = None,
     account: str = "default"
 ) -> Dict[str, Any]:
-    """List Telegram conversations with powerful filters by type, title keyword, unread count, and forum topics.
-    
-    Args:
-        limit: Maximum number of dialogs to retrieve (default 50).
-        dialog_type: Filter by 'group', 'channel', 'direct' (DMs), 'forum', or 'bot'.
-        query: Search filter by title or group name (e.g. 'SSB', 'Marketing').
-        unread_only: If True, only returns dialogs with unread messages.
-        expand_topics: If True, expands community supergroups to include individual forum topics.
-        account: Account identifier.
-    """
-    return await _list_dialogs(limit, dialog_type, query, unread_only, expand_topics, account)
+    """List recent conversations. filter_type can be 'all', 'groups', 'channels', 'users', or 'forums'."""
+    return await _list_dialogs(limit, account, filter_type, search_query)
 
 
 @mcp.tool()
@@ -190,394 +166,19 @@ async def telegram_get_history(
     offset_id: int = 0,
     account: str = "default"
 ) -> Dict[str, Any]:
-    """Retrieve message history from a Telegram chat with pagination.
-    
-    Args:
-        chat_id: Username (@username) or chat ID.
-        limit: Number of messages to retrieve (default 20).
-        offset_id: Message ID offset for backward pagination.
-        account: Account identifier.
-    """
+    """Fetch message history from a chat with media_type metadata and pagination."""
     return await _get_hist(chat_id, limit, offset_id, account)
 
 
 @mcp.tool()
 async def telegram_search_messages(
-    chat_id: str,
     query: str,
+    chat_id: Optional[str] = None,
     limit: int = 20,
     account: str = "default"
 ) -> Dict[str, Any]:
-    """Search for messages containing a query keyword within a Telegram chat.
-    
-    Args:
-        chat_id: Target chat to search within.
-        query: Keyword or search phrase.
-        limit: Maximum results (default 20).
-        account: Account identifier.
-    """
-    return await _search_msg(chat_id, query, limit, account)
-
-
-@mcp.tool()
-async def telegram_forward_messages(
-    from_chat: str,
-    message_ids: List[int],
-    to_chat: str,
-    account: str = "default"
-) -> Dict[str, Any]:
-    """Forward one or more messages from one Telegram chat to another.
-    
-    Args:
-        from_chat: Source chat username or ID.
-        message_ids: List of message IDs to forward.
-        to_chat: Destination chat username or ID.
-        account: Account identifier.
-    """
-    return await _forward_msg(from_chat, message_ids, to_chat, account)
-
-
-@mcp.tool()
-async def telegram_delete_messages(
-    chat_id: str,
-    message_ids: List[int],
-    revoke: bool = True,
-    account: str = "default"
-) -> Dict[str, Any]:
-    """Delete messages from a Telegram chat.
-    
-    Args:
-        chat_id: Target chat username or ID.
-        message_ids: List of message IDs to delete.
-        revoke: If True, deletes for everyone; if False, deletes only for yourself.
-        account: Account identifier.
-    """
-    return await _delete_msg(chat_id, message_ids, revoke, account)
-
-
-@mcp.tool()
-async def telegram_pin_message(
-    chat_id: str,
-    message_id: int,
-    notify: bool = False,
-    account: str = "default"
-) -> Dict[str, Any]:
-    """Pin an important message in a Telegram group, channel, or supergroup.
-    
-    Args:
-        chat_id: Target chat username or ID.
-        message_id: ID of the message to pin.
-        notify: Whether to send silent notification or notify all members (default False).
-        account: Account identifier.
-    """
-    return await _pin_msg(chat_id, message_id, notify, account)
-
-
-@mcp.tool()
-async def telegram_unpin_message(
-    chat_id: str,
-    message_id: Optional[int] = None,
-    account: str = "default"
-) -> Dict[str, Any]:
-    """Unpin a message in a Telegram chat, or unpin all pinned messages if message_id is None.
-    
-    Args:
-        chat_id: Target chat username or ID.
-        message_id: Optional message ID to unpin. If None, unpins all pinned messages.
-        account: Account identifier.
-    """
-    return await _unpin_msg(chat_id, message_id, account)
-
-
-# =========================================================================
-# 2. GROUP & CHANNEL MANAGEMENT TOOLS
-# =========================================================================
-
-@mcp.tool()
-async def telegram_get_chat_info(
-    chat_id: str,
-    account: str = "default"
-) -> Dict[str, Any]:
-    """Inspect metadata, permissions, and participants count of a Telegram chat or group.
-    
-    Args:
-        chat_id: Target username (@username) or chat ID.
-        account: Account identifier.
-    """
-    return await _get_chat_info(chat_id, account)
-
-
-@mcp.tool()
-async def telegram_create_group(
-    title: str,
-    users: Optional[List[str]] = None,
-    account: str = "default"
-) -> Dict[str, Any]:
-    """Create a new Telegram supergroup / community parent and invite initial users.
-    
-    Args:
-        title: Title/name of the new group.
-        users: Optional list of @usernames or phone numbers to invite.
-        account: Account identifier.
-    """
-    return await _create_group(title, users or [], account)
-
-
-@mcp.tool()
-async def telegram_create_channel(
-    title: str,
-    about: str = "",
-    is_megagroup: bool = False,
-    account: str = "default"
-) -> Dict[str, Any]:
-    """Create a public or private Telegram broadcast Channel (or supergroup if is_megagroup=True).
-    
-    Args:
-        title: Channel title.
-        about: Description or topic of the channel.
-        is_megagroup: If True, creates a supergroup; if False, creates a broadcast channel.
-        account: Account identifier.
-    """
-    return await _create_channel(title, about, is_megagroup, account)
-
-
-@mcp.tool()
-async def telegram_join_channel(
-    link_or_username: str,
-    account: str = "default"
-) -> Dict[str, Any]:
-    """Join a public Telegram channel/group (@channel) or private invite link (t.me/+...).
-    
-    Args:
-        link_or_username: Public username (@channel) or invite link (t.me/+...).
-        account: Account identifier.
-    """
-    return await _join_channel(link_or_username, account)
-
-
-@mcp.tool()
-async def telegram_add_participants(
-    chat_id: str,
-    users: List[str],
-    account: str = "default"
-) -> Dict[str, Any]:
-    """Add contacts or users to an existing group or channel.
-    
-    Args:
-        chat_id: Target chat ID or username.
-        users: List of @usernames or phone numbers to add.
-        account: Account identifier.
-    """
-    return await _add_participants(chat_id, users, account)
-
-
-@mcp.tool()
-async def telegram_manage_participants(
-    chat_id: str,
-    user: str,
-    action: str,
-    account: str = "default"
-) -> Dict[str, Any]:
-    """Manage group members: 'kick' (remove), 'ban' (blacklist), 'promote' (make admin), or 'demote'.
-    
-    Args:
-        chat_id: Target group ID or username.
-        user: Target user @username, phone number, or user ID.
-        action: 'kick', 'ban', 'promote', or 'demote'.
-        account: Account identifier.
-    """
-    return await _manage_participants(chat_id, user, action, account)
-
-
-@mcp.tool()
-async def telegram_ban_and_clean_spammer(
-    chat_id: str,
-    spammer: str,
-    message_id: Optional[int] = None,
-    account: str = "default"
-) -> Dict[str, Any]:
-    """1-Click Anti-Spam Moderation: Revokes/deletes offending spam message for everyone and kicks/bans the spammer.
-    
-    Args:
-        chat_id: Target group or channel ID.
-        spammer: Offending spammer's @username or user ID.
-        message_id: Optional offending message ID to delete for everyone.
-        account: Account identifier.
-    """
-    return await _ban_spammer(chat_id, spammer, message_id, account)
-
-
-@mcp.tool()
-async def telegram_get_invite_link(
-    chat_id: str,
-    account: str = "default"
-) -> Dict[str, Any]:
-    """Retrieve or export public invite link (https://t.me/...) for a chat or channel.
-    
-    Args:
-        chat_id: Target chat ID or username.
-        account: Account identifier.
-    """
-    return await _get_invite_link(chat_id, account)
-
-
-@mcp.tool()
-async def telegram_set_chat_title(
-    chat_id: str,
-    title: str,
-    account: str = "default"
-) -> Dict[str, Any]:
-    """Change or rename a Telegram group or channel's subject/title.
-    
-    Args:
-        chat_id: Target chat ID or username.
-        title: New title string.
-        account: Account identifier.
-    """
-    return await _set_chat_title(chat_id, title, account)
-
-
-@mcp.tool()
-async def telegram_set_chat_topic(
-    chat_id: str,
-    topic: str,
-    account: str = "default"
-) -> Dict[str, Any]:
-    """Change or update a Telegram group or channel's description / about section.
-    
-    Args:
-        chat_id: Target chat ID or username.
-        topic: Description or about text.
-        account: Account identifier.
-    """
-    return await _set_chat_topic(chat_id, topic, account)
-
-
-@mcp.tool()
-async def telegram_set_chat_photo(
-    chat_id: str,
-    photo_path: str,
-    account: str = "default"
-) -> Dict[str, Any]:
-    """Update a group or channel's profile avatar/photo using a local image file.
-    
-    Args:
-        chat_id: Target chat ID or username.
-        photo_path: Local path to an image file (JPEG/PNG).
-        account: Account identifier.
-    """
-    return await _set_chat_photo(chat_id, photo_path, account)
-
-
-# =========================================================================
-# 3. CONTACT DISCOVERY & IDENTITY TOOLS
-# =========================================================================
-
-@mcp.tool()
-async def telegram_search_contacts(
-    query: str,
-    limit: int = 20,
-    account: str = "default"
-) -> Dict[str, Any]:
-    """Search Telegram global users and contacts by name or username.
-    
-    Args:
-        query: Name or username to search for.
-        limit: Maximum results (default 20).
-        account: Account identifier.
-    """
-    return await _search_contacts(query, limit, account)
-
-
-@mcp.tool()
-async def telegram_get_me(
-    account: str = "default"
-) -> Dict[str, Any]:
-    """Get current logged-in Telegram user account profile details.
-    
-    Args:
-        account: Account identifier.
-    """
-    return await _get_me(account)
-
-
-# =========================================================================
-# 4. OFFICIAL BOT MANAGED POST & ANNOUNCEMENT TOOLS
-# =========================================================================
-
-@mcp.tool()
-async def telegram_bot_send_post(
-    chat_id: str,
-    text: str,
-    parse_mode: str = "HTML",
-    topic_id: Optional[int] = None,
-    disable_preview: bool = False,
-    bot_token: Optional[str] = None
-) -> Dict[str, Any]:
-    """Broadcast an official managed announcement post using the official Bot (@SSBCoreAI_Defence_bot).
-    Bypasses user account limits and displays the official verified bot badge in public channels/supergroups.
-    
-    Args:
-        chat_id: Target username (e.g. '@ssbchannel'), numeric chat ID, or user ID.
-        text: Announcement text (supports HTML or Markdown).
-        parse_mode: 'HTML' (default) or 'Markdown'.
-        topic_id: Optional forum topic thread ID.
-        disable_preview: Disable web link previews.
-        bot_token: Optional bot token override.
-    """
-    return await _bot_send_post(chat_id, text, parse_mode, topic_id, disable_preview, bot_token)
-
-
-@mcp.tool()
-async def telegram_bot_send_document(
-    chat_id: str,
-    document_path_or_url: str,
-    filename: Optional[str] = None,
-    caption: str = "",
-    topic_id: Optional[int] = None,
-    bot_token: Optional[str] = None
-) -> Dict[str, Any]:
-    """Broadcast an official PDF brief, study notes, or document directly via the official Bot.
-    
-    Args:
-        chat_id: Target channel/group username or numeric ID.
-        document_path_or_url: Local file path OR public http/https URL of the PDF/document.
-        filename: Optional custom filename display (e.g. 'Daily_Current_Affairs.pdf').
-        caption: Optional caption to display below the document.
-        topic_id: Optional forum thread ID.
-        bot_token: Optional bot token override.
-    """
-    return await _bot_send_document(chat_id, document_path_or_url, filename, caption, topic_id, bot_token)
-
-
-@mcp.tool()
-async def telegram_bot_pin_message(
-    chat_id: str,
-    message_id: int,
-    notify: bool = True,
-    bot_token: Optional[str] = None
-) -> Dict[str, Any]:
-    """Pin an official announcement message in a Telegram group/channel via the official Bot.
-    
-    Args:
-        chat_id: Target channel or group ID.
-        message_id: Message ID to pin.
-        notify: Whether to notify members.
-        bot_token: Optional bot token override.
-    """
-    return await _bot_pin_msg(chat_id, message_id, notify, bot_token)
-
-
-@mcp.tool()
-async def telegram_get_accounts_status(
-    account: str = "default"
-) -> Dict[str, Any]:
-    """Check live connection and authorization status of user accounts and official Bot.
-    
-    Args:
-        account: Account identifier to inspect.
-    """
-    return await _get_accounts_status(account)
+    """Search for messages containing a keyword within a specific chat or globally."""
+    return await _search_msg(chat_id or "", query, limit, account)
 
 
 @mcp.tool()
@@ -587,15 +188,18 @@ async def telegram_download_media(
     output_dir: Optional[str] = None,
     account: str = "default"
 ) -> Dict[str, Any]:
-    """Download photo, video, audio voice note, or document from a Telegram message to local disk.
-    
-    Args:
-        chat_id: Target chat or user.
-        message_id: ID of the message containing media.
-        output_dir: Optional custom directory to save media file.
-        account: Account identifier.
-    """
+    """Download photo, video, audio voice note, or document attachment to local disk."""
     return await _download_media(chat_id, message_id, output_dir, account)
+
+
+@mcp.tool()
+async def telegram_transcribe_voice(
+    chat_id: str,
+    message_id: int,
+    account: str = "default"
+) -> Dict[str, Any]:
+    """Transcribe a voice note or video message into text using Groq Whisper (multi-key round-robin pool with RPM tracking). Also returns downloaded audio file path."""
+    return await _transcribe_voice(chat_id, message_id, account)
 
 
 @mcp.tool()
@@ -610,213 +214,187 @@ async def telegram_create_poll(
     topic_id: Optional[int] = None,
     account: str = "default"
 ) -> Dict[str, Any]:
-    """Create an interactive Telegram poll or quiz question with multiple choice options in a group/channel.
-    
-    Args:
-        chat_id: Target group or channel ID.
-        question: The question text for the poll or quiz.
-        options: List of 2 to 10 answer options.
-        is_quiz: Set to True for Quiz mode (where one answer is designated correct).
-        correct_option_id: 0-indexed ID of the correct option (required if is_quiz=True).
-        explanation: Optional explanation text shown to user when they pick an answer in quiz mode.
-        multiple_choice: Allow users to pick multiple options (only if is_quiz=False).
-        topic_id: Optional forum community topic ID.
-        account: Account identifier.
-    """
+    """Create an interactive Telegram poll or quiz with multiple options."""
     return await _create_poll(chat_id, question, options, is_quiz, correct_option_id, explanation, multiple_choice, topic_id, account)
 
 
-@mcp.tool()
-async def telegram_get_user_profile(
-    user_id: str,
-    account: str = "default"
-) -> Dict[str, Any]:
-    """Retrieve full user profile including bio/about, common groups count, username, and identity.
-    
-    Args:
-        user_id: Username (@username), phone number, or numeric user ID.
-        account: Account identifier.
-    """
-    return await _get_user_profile(user_id, account)
-
+# =========================================================================
+# 3. CONSOLIDATED FORUM, CHAT & PARTICIPANT MANAGEMENT
+# =========================================================================
 
 @mcp.tool()
-async def telegram_edit_message(
+async def telegram_forum_topic(
     chat_id: str,
-    message_id: int,
-    text: str,
-    account: str = "default"
-) -> Dict[str, Any]:
-    """Edit the text of an existing message sent by this account in a Telegram chat.
-    
-    Args:
-        chat_id: Chat username (@username) or chat ID.
-        message_id: Numeric message ID to edit.
-        text: New updated message text (Markdown or plain text).
-        account: Account identifier.
-    """
-    return await _edit_msg(chat_id, message_id, text, account)
-
-
-@mcp.tool()
-async def telegram_create_forum_topic(
-    chat_id: str,
-    title: str,
+    action: str = "list",
+    title: Optional[str] = None,
+    topic_id: Optional[int] = None,
+    closed: Optional[bool] = None,
+    query: Optional[str] = None,
+    limit: int = 20,
     icon_color: Optional[int] = None,
     icon_emoji_id: Optional[int] = None,
     account: str = "default"
 ) -> Dict[str, Any]:
-    """Create a new discussion forum topic thread in a Telegram supergroup with topics enabled.
-    
-    Args:
-        chat_id: Supergroup @username or numeric channel ID.
-        title: Title/name of the new forum topic.
-        icon_color: Optional RGB color integer for the topic icon.
-        icon_emoji_id: Optional custom emoji document ID for the topic icon.
-        account: Account identifier.
+    """Manage supergroup forum topics.
+    action: 'list' (search/list topics), 'create' (create new topic with title), 'edit' (rename or close/reopen topic).
     """
-    return await _create_forum_topic(chat_id, title, icon_color, icon_emoji_id, account)
+    if action == "create":
+        if not title:
+            return {"success": False, "error": "title required to create forum topic"}
+        return await _create_forum_topic(chat_id, title, icon_color, icon_emoji_id, account)
+    elif action == "edit":
+        if topic_id is None:
+            return {"success": False, "error": "topic_id required to edit forum topic"}
+        return await _edit_forum_topic(chat_id, topic_id, title, icon_emoji_id, closed, account)
+    else:
+        return await _get_forum_topics(chat_id, query, limit, account)
 
 
 @mcp.tool()
-async def telegram_edit_forum_topic(
-    chat_id: str,
-    topic_id: int,
+async def telegram_manage_chat(
+    action: str = "get_info",
+    chat_id: Optional[str] = None,
     title: Optional[str] = None,
-    icon_emoji_id: Optional[int] = None,
-    closed: Optional[bool] = None,
+    topic: Optional[str] = None,
+    about: Optional[str] = None,
+    photo_path: Optional[str] = None,
+    is_channel: bool = False,
+    user_id: Optional[str] = None,
+    users: Optional[List[str]] = None,
     account: str = "default"
 ) -> Dict[str, Any]:
-    """Edit, rename, or close/reopen a forum topic thread in a Telegram supergroup.
-    
-    Args:
-        chat_id: Supergroup @username or numeric channel ID.
-        topic_id: Numeric ID of the forum topic thread.
-        title: Optional new title for the topic.
-        icon_emoji_id: Optional custom emoji document ID.
-        closed: Set to True to close/lock the topic thread, or False to reopen it.
-        account: Account identifier.
+    """Unified group, channel, and chat administration tool.
+    action: 'get_info', 'create' (group or channel), 'update' (title/topic/photo), 'get_invite_link', 'join', 'leave', 'add_users', 'kick', 'ban', 'unban', 'promote', 'demote', 'ban_spammer'
     """
-    return await _edit_forum_topic(chat_id, topic_id, title, icon_emoji_id, closed, account)
+    if action == "create":
+        if not title:
+            return {"success": False, "error": "title required to create group/channel"}
+        if is_channel:
+            return await _create_channel(title, about or "", account=account)
+        return await _create_group(title, users or [], account=account)
+    elif action == "update":
+        if not chat_id:
+            return {"success": False, "error": "chat_id required to update chat"}
+        results = {}
+        if title:
+            results["title"] = await _set_chat_title(chat_id, title, account)
+        if topic:
+            results["topic"] = await _set_chat_topic(chat_id, topic, account)
+        if photo_path:
+            results["photo"] = await _set_chat_photo(chat_id, photo_path, account)
+        return {"success": True, "chat_id": chat_id, "updated": results}
+    elif action == "get_info":
+        if not chat_id:
+            return {"success": False, "error": "chat_id required"}
+        return await _get_chat_info(chat_id, account)
+    elif action == "get_invite_link":
+        if not chat_id:
+            return {"success": False, "error": "chat_id required"}
+        return await _get_invite_link(chat_id, account)
+    elif action == "join":
+        target = chat_id or title
+        if not target:
+            return {"success": False, "error": "chat_id or channel username required to join"}
+        return await _join_channel(target, account)
+    elif action == "leave":
+        if not chat_id:
+            return {"success": False, "error": "chat_id required"}
+        return await _leave_chat(chat_id, account)
+    elif action == "add_users":
+        if not chat_id:
+            return {"success": False, "error": "chat_id required"}
+        return await _add_participants(chat_id, users or ([user_id] if user_id else []), account)
+    elif action == "ban_spammer":
+        if not chat_id or not user_id:
+            return {"success": False, "error": "chat_id and user_id required for ban_spammer"}
+        return await _ban_spammer(chat_id, user_id, delete_all_messages=True, account=account)
+    elif action in ["kick", "ban", "unban", "promote", "demote"]:
+        if not chat_id or not user_id:
+            return {"success": False, "error": f"chat_id and user_id required for {action}"}
+        return await _manage_participants(chat_id, user_id, action, account)
+    else:
+        return {"success": False, "error": f"Unknown action '{action}'"}
 
+
+
+# =========================================================================
+# 4. USER SETTINGS, MODERATION & SYSTEM STATUS
+# =========================================================================
 
 @mcp.tool()
-async def telegram_get_forum_topics(
-    chat_id: str,
+async def telegram_user_settings(
+    user_id: Optional[str] = None,
+    action: str = "get_profile",
     query: Optional[str] = None,
-    limit: int = 20,
-    account: str = "default"
-) -> Dict[str, Any]:
-    """List forum topic threads in a Telegram supergroup with search query and pagination.
-    
-    Args:
-        chat_id: Supergroup @username or numeric channel ID.
-        query: Optional search keyword to filter topic titles.
-        limit: Maximum number of topics to retrieve (default: 20).
-        account: Account identifier.
-    """
-    return await _get_forum_topics(chat_id, query, limit, account)
-
-
-@mcp.tool()
-async def telegram_leave_chat(
-    chat_id: str,
-    account: str = "default"
-) -> Dict[str, Any]:
-    """Leave a Telegram group, supergroup, or channel.
-    
-    Args:
-        chat_id: Group, supergroup, or channel @username or ID to leave.
-        account: Account identifier.
-    """
-    return await _leave_chat(chat_id, account)
-
-
-@mcp.tool()
-async def telegram_mute_chat(
-    chat_id: str,
     mute_minutes: Optional[int] = None,
     mute_forever: bool = False,
     account: str = "default"
 ) -> Dict[str, Any]:
-    """Mute notification alerts from a Telegram group, channel, or direct message chat.
-    
-    Args:
-        chat_id: Chat @username or ID to mute.
-        mute_minutes: Number of minutes to mute (e.g. 60 for 1 hour, 480 for 8 hours).
-        mute_forever: Set to True to permanently silence notifications.
-        account: Account identifier.
+    """User profile inspection, contact search, privacy blocking, and chat notification muting.
+    action: 'get_profile' (profile with bio), 'get_me' (logged-in account), 'search_contacts' (by name/username), 'block', 'unblock', 'mute', 'unmute'
     """
-    return await _mute_chat(chat_id, mute_minutes, mute_forever, account)
+    if action == "get_me":
+        return await _get_me(account)
+    elif action == "search_contacts":
+        return await _search_contacts(query or user_id or "", limit=20, account=account)
+    elif action == "block":
+        if not user_id:
+            return {"success": False, "error": "user_id required for block"}
+        return await _block_user(user_id, account)
+    elif action == "unblock":
+        if not user_id:
+            return {"success": False, "error": "user_id required for unblock"}
+        return await _unblock_user(user_id, account)
+    elif action == "mute":
+        target = user_id or query
+        if not target:
+            return {"success": False, "error": "chat/user ID required to mute"}
+        return await _mute_chat(target, mute_minutes, mute_forever, account)
+    elif action == "unmute":
+        target = user_id or query
+        if not target:
+            return {"success": False, "error": "chat/user ID required to unmute"}
+        return await _unmute_chat(target, account)
+    else:
+        # Default: get_profile
+        target = user_id or query
+        if not target:
+            return await _get_me(account)
+        return await _get_user_profile(target, account)
 
 
 @mcp.tool()
-async def telegram_unmute_chat(
+async def telegram_bot_post(
     chat_id: str,
-    account: str = "default"
+    text: str,
+    buttons: Optional[List[Dict[str, str]]] = None,
+    document_path: Optional[str] = None,
+    photo_url: Optional[str] = None,
+    pin: bool = False
 ) -> Dict[str, Any]:
-    """Unmute notification alerts from a previously muted Telegram chat.
-    
-    Args:
-        chat_id: Chat @username or ID to unmute.
-        account: Account identifier.
-    """
-    return await _unmute_chat(chat_id, account)
+    """Broadcast an official announcement, PDF report, or image with interactive buttons via the official Bot API, with optional pinning."""
+    if document_path:
+        res = await _bot_send_document(chat_id, document_path, caption=text)
+    else:
+        res = await _bot_send_post(chat_id, text, buttons=buttons, photo_url=photo_url)
+
+    if pin and res.get("success") and res.get("message_id"):
+        await _bot_pin_msg(chat_id, res["message_id"])
+        res["pinned"] = True
+    return res
 
 
 @mcp.tool()
-async def telegram_block_user(
-    user_id: str,
-    account: str = "default"
-) -> Dict[str, Any]:
-    """Block a user on Telegram to prevent incoming direct messages and calls.
-    
-    Args:
-        user_id: Username (@username), phone number, or numeric user ID to block.
-        account: Account identifier.
-    """
-    return await _block_user(user_id, account)
-
-
-@mcp.tool()
-async def telegram_unblock_user(
-    user_id: str,
-    account: str = "default"
-) -> Dict[str, Any]:
-    """Unblock a previously blocked user on Telegram.
-    
-    Args:
-        user_id: Username (@username), phone number, or numeric user ID to unblock.
-        account: Account identifier.
-    """
-    return await _unblock_user(user_id, account)
-
-
-@mcp.tool()
-async def telegram_transcribe_voice(
-    chat_id: str,
-    message_id: int,
-    account: str = "default"
-) -> Dict[str, Any]:
-    """Transcribe a voice note or video message in Telegram into text using native Telegram speech-to-text or Whisper.
-    
-    Args:
-        chat_id: Chat username (@username) or numeric chat ID.
-        message_id: Numeric message ID containing the voice note or audio.
-        account: Account identifier.
-    """
-    return await _transcribe_voice(chat_id, message_id, account)
-
-
-@mcp.tool()
-async def telegram_get_transcriber_pool_status() -> Dict[str, Any]:
-    """Inspect active Groq API keys, current RPM requests, and rate limit cooldown health for speech-to-text."""
-    return await _get_transcriber_pool_status()
+async def telegram_get_status(account: str = "default") -> Dict[str, Any]:
+    """Inspect connection health for Telegram user accounts, official Bot, and Groq Whisper transcriber pool."""
+    accounts = await _get_accounts_status(account)
+    pool = await _get_transcriber_pool_status()
+    return {
+        "success": True,
+        "accounts": accounts,
+        "speech_to_text_pool": pool
+    }
 
 
 if __name__ == "__main__":
     mcp.run()
-
-
-
-
