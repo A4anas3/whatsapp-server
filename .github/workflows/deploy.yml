@@ -8,6 +8,8 @@ on:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -22,8 +24,9 @@ jobs:
             mkdir -p ~/whatsapp-server
             cd ~/whatsapp-server
             if [ ! -d ".git" ]; then
-              git clone https://github.com/A4anas3/whatsapp-server.git .
+              git clone https://oauth2:${{ secrets.GITHUB_TOKEN }}@github.com/A4anas3/whatsapp-server.git .
             else
+              git remote set-url origin https://oauth2:${{ secrets.GITHUB_TOKEN }}@github.com/A4anas3/whatsapp-server.git
               git pull origin main
             fi
             docker compose down || true
