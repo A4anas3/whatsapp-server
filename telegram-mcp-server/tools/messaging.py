@@ -1,4 +1,5 @@
 import os
+import random
 import asyncio
 from datetime import datetime
 from typing import Optional, List, Dict, Any
@@ -15,10 +16,21 @@ async def send_message(
     text: str,
     reply_to_msg_id: Optional[int] = None,
     topic_id: Optional[int] = None,
+    typing_delay: Optional[float] = None,
     account: str = "default"
 ) -> Dict[str, Any]:
     client = await telegram_client.get_client(account)
     entity = await telegram_client.resolve_entity(client, target)
+
+    # Human simulation delay: approx 10 to 20 seconds of live typing presence
+    if typing_delay is None:
+        delay = random.uniform(10.0, 20.0)
+    else:
+        delay = float(typing_delay)
+
+    if delay > 0:
+        async with client.action(entity, 'typing'):
+            await asyncio.sleep(delay)
 
     kwargs: Dict[str, Any] = {}
     if topic_id:
@@ -32,7 +44,8 @@ async def send_message(
         "message_id": msg.id,
         "chat_id": getattr(entity, "id", None),
         "date": msg.date.isoformat() if msg.date else None,
-        "text": msg.text
+        "text": msg.text,
+        "typing_delay_seconds": round(delay, 2)
     }
 
 

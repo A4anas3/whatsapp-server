@@ -161,14 +161,16 @@ def get_message_context(
 @mcp.tool()
 def send_message(
     recipient: str,
-    message: str
+    message: str,
+    typing_delay: Optional[float] = None
 ) -> Dict[str, Any]:
-    """Send a WhatsApp message to a person or group. For group chats use the JID.
+    """Send a WhatsApp message to a person or group with human typing simulation.
 
     Args:
         recipient: The recipient - either a phone number with country code but no + or other symbols,
-                 or a JID (e.g., "123456789@s.whatsapp.net" or a group JID like "123456789@g.us")
-        message: The message text to send
+                 or a JID (e.g., "123456789@s.whatsapp.net" or a group JID like "123456789@g.us").
+        message: The message text to send.
+        typing_delay: Optional delay in seconds simulating human typing (default: random 10-20s). Pass 0 for instant send.
     
     Returns:
         A dictionary containing success status and a status message
@@ -180,8 +182,8 @@ def send_message(
             "message": "Recipient must be provided"
         }
     
-    # Call the whatsapp_send_message function with the unified recipient parameter
-    success, status_message = whatsapp_send_message(recipient, message)
+    # Call the whatsapp_send_message function with typing_delay
+    success, status_message = whatsapp_send_message(recipient, message, typing_delay)
     return {
         "success": success,
         "message": status_message

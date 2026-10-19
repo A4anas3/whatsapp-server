@@ -57,6 +57,7 @@ async def telegram_send_message(
     text: str,
     reply_to_msg_id: Optional[int] = None,
     topic_id: Optional[int] = None,
+    typing_delay: Optional[float] = None,
     account: str = "default"
 ) -> Dict[str, Any]:
     """Send a message on Telegram to a @username, phone number, chat ID, or forum topic.
@@ -66,9 +67,10 @@ async def telegram_send_message(
         text: Message content (Markdown or plain text).
         reply_to_msg_id: Optional message ID to reply directly to.
         topic_id: Optional topic ID if sending to a forum supergroup.
+        typing_delay: Optional delay in seconds simulating typing presence (default: random 10-20s). Pass 0 to send instantly.
         account: Account identifier (e.g. 'default', 'account_1', 'account_2').
     """
-    return await _send_msg(target, text, reply_to_msg_id, topic_id, account)
+    return await _send_msg(target, text, reply_to_msg_id, topic_id, typing_delay, account)
 
 
 @mcp.tool()

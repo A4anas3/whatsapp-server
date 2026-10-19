@@ -1,4 +1,6 @@
 import sqlite3
+import random
+import time
 from datetime import datetime
 from dataclasses import dataclass
 from typing import Optional, List, Tuple
@@ -622,11 +624,24 @@ def get_direct_chat_by_contact(sender_phone_number: str) -> Optional[Chat]:
         if 'conn' in locals():
             conn.close()
 
-def send_message(recipient: str, message: str) -> Tuple[bool, str]:
+def send_message(recipient: str, message: str, typing_delay: Optional[float] = None) -> Tuple[bool, str]:
     try:
         # Validate input
         if not recipient:
             return False, "Recipient must be provided"
+        
+        # Human simulation typing delay (approx 10 to 20 seconds)
+        if typing_delay is None:
+            delay = random.uniform(10.0, 20.0)
+        else:
+            delay = float(typing_delay)
+            
+        if delay > 0:
+            try:
+                requests.post(f"{WHATSAPP_API_BASE_URL}/presence", json={"chat_jid": recipient, "state": "typing"}, timeout=2)
+            except Exception:
+                pass
+            time.sleep(delay)
         
         url = f"{WHATSAPP_API_BASE_URL}/send"
         payload = {

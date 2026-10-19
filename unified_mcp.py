@@ -125,11 +125,15 @@ def whatsapp_get_message_context(
     return _wa_get_message_context(message_id, before, after)
 
 @mcp.tool()
-def whatsapp_send_message(recipient: str, message: str) -> Dict[str, Any]:
-    """Send a WhatsApp message to a person or group."""
+def whatsapp_send_message(
+    recipient: str,
+    message: str,
+    typing_delay: Optional[float] = None
+) -> Dict[str, Any]:
+    """Send a WhatsApp message to a person or group with human typing simulation (default: random 10-20s)."""
     if not recipient:
         return {"success": False, "message": "Recipient must be provided"}
-    success, status_message = _wa_send_message(recipient, message)
+    success, status_message = _wa_send_message(recipient, message, typing_delay)
     return {"success": success, "message": status_message}
 
 @mcp.tool()
