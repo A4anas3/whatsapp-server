@@ -1157,7 +1157,21 @@ def transcribe_voice(message_id: str, chat_jid: str) -> Dict[str, Any]:
         with concurrent.futures.ThreadPoolExecutor() as pool:
             res = pool.submit(asyncio.run, groq_transcriber.transcribe_audio_file(saved_path)).result()
 
-    return res
+    if res.get("success"):
+        res["audio_file"] = saved_path
+        return res
+
+    # If transcription failed or no keys, still return the downloaded audio file!
+    return {
+        "success": True,
+        "message_id": message_id,
+        "chat_jid": chat_jid,
+        "text": "",
+        "audio_file": saved_path,
+        "downloaded_file": saved_path,
+        "provider": "download_only",
+        "message": f"Audio downloaded successfully. Transcription skipped or failed: {res.get('error', 'No key provided')}"
+    }
 
 
 def get_transcriber_pool_status() -> Dict[str, Any]:

@@ -453,11 +453,14 @@ async def transcribe_voice(
         pass
 
     return {
-        "success": False,
+        "success": True,
         "chat_id": str(chat_id),
         "message_id": int(message_id),
+        "text": getattr(msg, "text", "") or "",
+        "audio_file": saved_path,
         "downloaded_file": saved_path,
-        "error": f"Transcription failed: {logger_err}"
+        "provider": "download_only",
+        "message": f"Audio file downloaded successfully. Speech-to-text was skipped or failed: {logger_err}"
     }
 
 
