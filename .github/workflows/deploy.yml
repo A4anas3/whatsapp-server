@@ -1,4 +1,4 @@
-name: CI/CD Pipeline - WhatsApp Server
+name: CI/CD Pipeline - Unified Messaging Server
 
 on:
   push:
@@ -9,7 +9,7 @@ on:
 
 jobs:
   build-and-test:
-    name: Build & Test Bridge
+    name: Build & Test Services
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
@@ -24,7 +24,7 @@ jobs:
       - name: Install SQLite3 development headers
         run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
 
-      - name: Verify Go Bridge Build
+      - name: Verify Go WhatsApp Bridge Build
         run: |
           cd whatsapp-bridge
           CGO_ENABLED=1 go build -v -o /dev/null main.go
@@ -34,10 +34,17 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Validate Python Syntax
+      - name: Validate WhatsApp MCP Python Syntax
         run: |
           cd whatsapp-mcp-server
           python -m py_compile whatsapp.py main.py audio.py
+
+      - name: Validate Telegram MCP Python Syntax
+        run: |
+          cd telegram-mcp-server
+          python -m py_compile config.py telegram_client.py tools/messaging.py tools/dialogs.py tools/groups.py tools/contacts.py main.py
+          cd ..
+          python -m py_compile unified_mcp.py
 
   deploy:
     name: Deploy to Azure Server
@@ -67,8 +74,8 @@ jobs:
             git fetch origin main
             git checkout -B main origin/main
             git reset --hard origin/main
-            docker compose build whatsapp-bridge
-            docker compose up -d whatsapp-bridge
+            docker compose build
+            docker compose up -d
             docker compose ps
             echo "Waiting for health check..."
             sleep 3

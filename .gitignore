@@ -1,9 +1,11 @@
-# WhatsApp session & SQLite storage
+# WhatsApp & Telegram storage
 store/
 *.db
 *.db-journal
 *.db-wal
 *.db-shm
+*.session
+*.session-journal
 
 # Python
 __pycache__/

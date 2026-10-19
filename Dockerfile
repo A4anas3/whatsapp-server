@@ -18,10 +18,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 COPY --from=builder /app/whatsapp-bridge /app/whatsapp-bridge
 COPY whatsapp-mcp-server/ /app/whatsapp-mcp-server/
+COPY telegram-mcp-server/ /app/telegram-mcp-server/
+COPY unified_mcp.py /app/unified_mcp.py
 
-RUN pip install --no-cache-dir httpx pydantic mcp
+RUN pip install --no-cache-dir httpx pydantic "mcp[cli]" telethon python-dotenv cryptography pillow
 
-RUN mkdir -p /app/store
+RUN mkdir -p /app/store/telegram
 
 EXPOSE 8080
 

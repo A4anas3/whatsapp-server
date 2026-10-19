@@ -1,81 +1,129 @@
-# WhatsApp Server & MCP Bridge
+# Unified Messaging Hub (WhatsApp & Telegram MCP Server)
 
-A high-performance, standalone WhatsApp REST bridge & Model Context Protocol (MCP) server built with Go ([whatsmeow](https://github.com/tulir/whatsmeow)) and Python.
-
-## Overview
-- **Go Bridge (`whatsapp-bridge/`)**: Connects directly to WhatsApp Multi-Device protocol, provides web QR pairing, webhook dispatching, persistent SQLite session storage, and a rich REST API.
-- **Python MCP Server (`whatsapp-mcp-server/`)**: Exposes WhatsApp capabilities as standard MCP tools for LLMs (Claude, ChatGPT, LangChain, AutoGen).
+A modular, production-ready messaging gateway and Model Context Protocol (MCP) server for personal and business WhatsApp & Telegram automation.
 
 ---
 
-## Features & REST API Endpoints
+## Architecture Overview
 
-### 1. Authentication & Pairing
-- `GET /` — Interactive web QR code pairing interface.
-- `GET /api/auth/status` — Returns session connection and login state (`{"connected": bool, "logged_in": bool}`).
-
-### 2. Messaging & Reactions
-- `POST /api/send` — Send text message or media attachments.
-- `POST /api/react` — React to a message with an emoji or remove reaction.
-- `POST /api/mark-read` — Mark chat messages as read.
-- `POST /api/presence` — Update presence status (`available`, `unavailable`, `composing`, `recording`, `paused`).
-- `POST /api/download` — Download media attachments.
-
-### 3. Chats & History Pagination
-- `GET /api/chats` — List recent conversations and contacts.
-- `GET /api/messages?chat_jid=...&limit=50&offset=0&before=...&after=...` — Deep pagination of stored message history.
-
-### 4. Group Management
-- `POST /api/group/create` — Create a new WhatsApp group (`{"subject": "Team", "participants": ["1234567890@s.whatsapp.net"]}`).
-- `GET /api/group/info?jid=...` — Fetch complete group metadata, participant list, and admin roles.
-- `POST /api/group/invite-link` — Retrieve or revoke group invite link (`action: "get"` or `"revoke"`).
-- `POST /api/group/participants` — Add, remove, promote, or demote participants (`action: "add" | "remove" | "promote" | "demote"`).
-- `POST /api/group/name` — Update group subject/name.
-- `POST /api/group/topic` — Update group description/topic.
-- `POST /api/group/photo` — Set or update group profile avatar.
-- `POST /api/community/link` — Link a group to an existing WhatsApp Community.
-
-### 5. Moderation & Safety
-- `POST /api/message/delete` — Delete/revoke message for everyone (or group admin revoke).
-- `POST /api/user/block` — Block or unblock contacts (`action: "block" | "unblock"`).
-
-### 6. Webhooks & Real-time Events
-- `POST /api/webhook/config` — Configure outbound webhook URL for instant event dispatch.
-- **Supported Events**:
-  - `incoming_message` — Real-time inbound messages.
-  - `group_participant_join` — Instant notification when a user joins a group (including join reason / invite code).
-  - `group_participant_leave` — Instant notification when a participant leaves or is removed.
-
----
-
-## Quick Start with Docker
-
-```bash
-# Clone the repository
-git clone https://github.com/A4anas3/whatsapp-server.git
-cd whatsapp-server
-
-# Build and start container
-docker compose up -d --build
-
-# Open pairing UI in your browser:
-# http://localhost:8080
+```
+whatsapp-server/
+├── whatsapp-bridge/        # Go whatsmeow WhatsApp Multi-Device REST bridge (:8080)
+├── whatsapp-mcp-server/    # Dedicated FastMCP server for WhatsApp tools
+├── telegram-mcp-server/    # Dedicated FastMCP server for Telegram accounts (Telethon)
+├── unified_mcp.py          # Unified FastMCP entrypoint (WhatsApp + Telegram)
+├── store/                  # Persistent SQLite DBs & Telethon .session files (gitignored)
+├── Dockerfile              # Unified multi-stage container
+├── docker-compose.yml      # Orchestration with persistent volume mounts
+└── .github/workflows/      # Automated CI/CD build & Azure VM deployment
 ```
 
 ---
 
+## LLM Client Configuration (No Confusion)
+
+You can choose how you connect your AI agents (Claude Desktop, Cursor, ChatGPT, LangChain, etc.):
+
+### Option 1: Telegram-Only Agent
+If your agent only deals with Telegram, connect directly to `telegram-mcp-server`. The agent sees only Telegram tools:
+```json
+{
+  "mcpServers": {
+    "telegram": {
+      "command": "python",
+      "args": ["B:/whatsapp-server/telegram-mcp-server/main.py"],
+      "env": {
+        "TELEGRAM_API_ID": "12345678",
+        "TELEGRAM_API_HASH": "abcdef0123456789...",
+        "TELEGRAM_SESSION_NAME": "telegram_session"
+      }
+    }
+  }
+}
+```
+
+### Option 2: WhatsApp-Only Agent
+If your agent only manages WhatsApp:
+```json
+{
+  "mcpServers": {
+    "whatsapp": {
+      "command": "python",
+      "args": ["B:/whatsapp-server/whatsapp-mcp-server/main.py"],
+      "env": {
+        "WHATSAPP_API_BASE_URL": "http://localhost:8080/api"
+      }
+    }
+  }
+}
+```
+
+### Option 3: Unified Agent (Cross-Channel Automation)
+If your agent needs to coordinate across both networks (e.g., cross-posting, message forwarding), connect to `unified_mcp.py`.
+Tools use clear, explicit prefixes so the LLM never gets confused:
+- `whatsapp_send_message`, `whatsapp_list_chats`, `whatsapp_list_messages`, `whatsapp_search_contacts`, `whatsapp_send_file`
+- `telegram_send_message`, `telegram_list_dialogs`, `telegram_get_history`, `telegram_search_messages`, `telegram_create_group`, `telegram_forward_messages`
+
+```json
+{
+  "mcpServers": {
+    "unified-messenger": {
+      "command": "python",
+      "args": ["B:/whatsapp-server/unified_mcp.py"]
+    }
+  }
+}
+```
+
+---
+
+## Telegram MCP Tools
+
+| Tool | Description |
+| :--- | :--- |
+| `telegram_send_message` | Send message to @username, phone number, chat ID, or forum topic |
+| `telegram_list_dialogs` | List recent Telegram chats, groups, channels, and DMs |
+| `telegram_get_history` | Retrieve message history from any chat with pagination |
+| `telegram_search_messages`| Search for keyword in a chat |
+| `telegram_forward_messages`| Forward messages between chats |
+| `telegram_delete_messages` | Delete messages (for everyone or for account only) |
+| `telegram_get_chat_info` | Inspect group/user metadata, permissions, and participants count |
+| `telegram_create_group` | Create supergroups and invite initial users |
+| `telegram_add_participants`| Add contacts or users to a group |
+| `telegram_get_invite_link` | Retrieve invite link (`t.me/...`) |
+| `telegram_search_contacts` | Global search for Telegram users |
+| `telegram_get_me` | Inspect current logged-in account identity |
+
+---
+
+## WhatsApp Bridge & REST API (Port 8080)
+
+- `GET /` — Interactive web QR code pairing interface.
+- `GET /api/auth/status` — Current WhatsApp login status (`{"connected": true, "logged_in": true}`).
+- `POST /api/send` — Send message / media.
+- `POST /api/group/create` — Create group.
+- `POST /api/group/invite-link` — Get or revoke invite link.
+- `POST /api/group/participants` — Add, remove, promote, or demote participants.
+- `POST /api/message/delete` — Revoke / delete message for everyone.
+- `POST /api/user/block` — Block / unblock contact.
+- `POST /api/webhook/config` — Configure webhook URL for instant join/leave events & incoming messages.
+
+---
+
+## Running with Docker
+
+```bash
+docker compose up -d --build
+```
+Both the WhatsApp Go bridge and Python MCP environments will be ready. Session data is persisted inside `./store`.
+
+---
+
 ## CI/CD Deployment with GitHub Actions
-
-This repository includes an automated workflow (`.github/workflows/deploy.yml`) that:
-1. Validates Go compilation with SQLite3 headers on Ubuntu runners.
-2. Checks Python MCP syntax and dependencies.
-3. Automatically deploys to your remote server via SSH when pushing to `main`.
-
-### Required GitHub Secrets:
-Add the following in your GitHub repository under **Settings > Secrets and variables > Actions**:
-- `SERVER_HOST`: Remote VM IP (Public IP or Tailscale IP)
-- `SERVER_USER`: SSH username (e.g. `azureuser` or `ubuntu`)
-- `SERVER_SSH_KEY`: Private SSH Key (`.pem` format)
+Every push to `main` executes `.github/workflows/deploy.yml`:
+1. Verifies Go 1.24 bridge build with SQLite3 headers.
+2. Validates Python syntax for WhatsApp MCP, Telegram MCP, and Unified MCP.
+3. Automatically triggers deployment on your Azure VM via SSH.
 
 ---
 

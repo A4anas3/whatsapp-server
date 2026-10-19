@@ -1,5 +1,5 @@
 services:
-  whatsapp-bridge:
+  messaging-server:
     build:
       context: .
       dockerfile: Dockerfile
@@ -8,6 +8,7 @@ services:
     environment:
       - PORT=8080
       - QR_MODE=http
+      - TELEGRAM_SESSION_DIR=/app/store/telegram
     ports:
       - "8080:8080"
     volumes:
