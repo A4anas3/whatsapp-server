@@ -930,13 +930,24 @@ h2{color:#00a884;margin-top:0;}ol{text-align:left;line-height:1.6;font-size:14px
 		w.Header().Set("Content-Type", "application/json")
 		connected := false
 		loggedIn := false
+		phone := ""
+		jid := ""
+		pushName := ""
 		if client != nil {
 			connected = client.IsConnected()
-			loggedIn = client.Store.ID != nil
+			if client.Store != nil && client.Store.ID != nil {
+				loggedIn = true
+				phone = client.Store.ID.User
+				jid = client.Store.ID.String()
+				pushName = client.Store.PushName
+			}
 		}
 		json.NewEncoder(w).Encode(map[string]interface{}{
 			"connected": connected,
 			"logged_in": loggedIn,
+			"phone":     phone,
+			"jid":       jid,
+			"push_name": pushName,
 		})
 	})
 

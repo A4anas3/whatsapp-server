@@ -49,35 +49,46 @@ from whatsapp import (
 
 @mcp.tool()
 def whatsapp_send_message(
-    recipient: Any,
+    recipient: Optional[Any] = None,
+    target: Optional[Any] = None,
     message: str = "",
+    text: Optional[str] = None,
     media_path: Optional[str] = None,
+    media_url: Optional[str] = None,
     is_voice_note: bool = False,
     typing_delay: int = 0,
     delay_seconds: float = 2.0
 ) -> Dict[str, Any]:
-    """Unified WhatsApp messaging tool: send text, media files with captions, native voice notes, status stories, or bulk broadcasts.
-    - recipient: Single phone number/JID (e.g. '1234567890' or '123...@g.us'), 'status' (to post to WhatsApp Stories), OR list of recipients for bulk sending.
-    - media_path: Path to photo, video, PDF document, or audio file.
+    """Unified WhatsApp messaging tool: send text, media files with captions, native voice notes, status stories, or bulk broadcasts to users, groups, or channels.
+    - recipient / target: Single phone number/JID (e.g. '1234567890' or '123...@g.us' or '123...@newsletter'), 'status' (to post to WhatsApp Stories), OR list of recipients.
+    - message / text: The message content or media caption.
+    - media_path / media_url: Path to photo, video, PDF document, or audio file.
     - is_voice_note: Set True to send audio converted to a native WhatsApp voice note with waveform audio.
     - typing_delay: Simulates live human typing before dispatch.
     """
-    target_str = str(recipient).strip()
+    dest = recipient if recipient is not None else target
+    if dest is None:
+        return {"success": False, "error": "recipient or target required"}
+
+    msg_body = message if message else (text or "")
+    media_file = media_path or media_url
+
+    target_str = str(dest).strip()
     if target_str.lower() in ["status", "story"]:
-        ok, msg = _wa_post_status(message, media_path)
+        ok, msg = _wa_post_status(msg_body, media_file)
         return {"success": ok, "message": msg, "target": "status"}
 
-    if isinstance(recipient, list) or (isinstance(recipient, str) and "," in recipient):
-        targets = recipient if isinstance(recipient, list) else [t.strip() for t in recipient.split(",") if t.strip()]
-        return _wa_send_bulk_messages(targets, message, delay_seconds, media_path)
+    if isinstance(dest, list) or (isinstance(dest, str) and "," in dest):
+        targets = dest if isinstance(dest, list) else [t.strip() for t in dest.split(",") if t.strip()]
+        return _wa_send_bulk_messages(targets, msg_body, delay_seconds, media_file)
 
-    if is_voice_note and media_path:
-        ok, msg = _wa_audio_voice_message(target_str, media_path)
+    if is_voice_note and media_file:
+        ok, msg = _wa_audio_voice_message(target_str, media_file)
         return {"success": ok, "message": msg}
-    if media_path:
-        ok, msg = _wa_send_file(target_str, media_path, caption=message)
+    if media_file:
+        ok, msg = _wa_send_file(target_str, media_file, caption=msg_body)
         return {"success": ok, "message": msg}
-    ok, msg = _wa_send_message(target_str, message, typing_delay)
+    ok, msg = _wa_send_message(target_str, msg_body, typing_delay)
     return {"success": ok, "message": msg}
 
 
@@ -145,6 +156,12 @@ def whatsapp_list_chats(
 ) -> List[Dict[str, Any]]:
     """List recent WhatsApp conversations (groups and DMs) sorted by activity with unread message info."""
     return _wa_list_chats(query=query, limit=limit, page=page, include_last_message=include_last_message, sort_by=sort_by)
+
+
+@mcp.tool()
+def whatsapp_list_channels() -> Dict[str, Any]:
+    """List all WhatsApp Channels / Newsletters followed or managed by the connected WhatsApp account."""
+    return _wa_list_channels()
 
 
 @mcp.tool()

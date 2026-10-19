@@ -69,28 +69,41 @@ from tools.bot import (
 
 @mcp.tool()
 async def telegram_send_message(
-    target: str,
+    target: Optional[str] = None,
+    recipient: Optional[str] = None,
     text: str = "",
+    message: Optional[str] = None,
     file_path: Optional[str] = None,
+    media_path: Optional[str] = None,
+    media_url: Optional[str] = None,
     reply_to_msg_id: Optional[int] = None,
     topic_id: Optional[int] = None,
     typing_delay: Optional[float] = None,
     buttons: Optional[List[Dict[str, str]]] = None,
     account: str = "default"
 ) -> Dict[str, Any]:
-    """Send a message to a Telegram @username, phone number, chat ID, or forum topic.
-    - If file_path is provided, sends the file (photo, video, PDF, audio) with text as caption.
+    """Send a message to a Telegram @username, phone number, chat ID, supergroup channel, or forum topic.
+    - target / recipient: Channel username (e.g. '@my_channel'), channel/group ID (-100...), phone number, or user DM.
+    - text / message: Text content or media caption (HTML formatted).
+    - file_path / media_path / media_url: Path to file (photo, video, PDF, audio) with text as caption.
     - If buttons are provided or account='bot', broadcasts official interactive post via Bot API.
     - Simulates typing presence automatically if typing_delay > 0.
     """
-    if buttons or account == "bot":
-        if file_path:
-            return await _bot_send_document(target, file_path, caption=text, topic_id=topic_id)
-        return await _bot_send_post(target, text, buttons=buttons)
+    dest = target or recipient
+    if not dest:
+        return {"success": False, "error": "target or recipient required"}
 
-    if file_path:
-        return await _send_file(target, file_path, caption=text, topic_id=topic_id, account=account)
-    return await _send_msg(target, text, reply_to_msg_id, topic_id, typing_delay, account)
+    body = text if text else (message or "")
+    media_file = file_path or media_path or media_url
+
+    if buttons or account == "bot":
+        if media_file:
+            return await _bot_send_document(dest, media_file, caption=body, topic_id=topic_id)
+        return await _bot_send_post(dest, body, buttons=buttons)
+
+    if media_file:
+        return await _send_file(dest, media_file, caption=body, topic_id=topic_id, account=account)
+    return await _send_msg(dest, body, reply_to_msg_id, topic_id, typing_delay, account)
 
 
 # =========================================================================
@@ -190,7 +203,7 @@ async def telegram_list_dialogs(
     """List recent conversations with unread counts and last message snippets.
     filter_type: 'all', 'groups', 'channels', 'users', or 'forums'.
     """
-    return await _list_dialogs(limit, account, filter_type, search_query)
+    return await _list_dialogs(limit=limit, dialog_type=filter_type, query=search_query, account=account)
 
 
 @mcp.tool()

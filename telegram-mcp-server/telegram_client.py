@@ -46,12 +46,33 @@ async def get_client(account: str = "default") -> TelegramClient:
             "TELEGRAM_API_ID and TELEGRAM_API_HASH must be configured in environment or .env file."
         )
 
+    # Resolve specific API ID/Hash for account 2 if provided
+    api_id = config.TELEGRAM_API_ID
+    api_hash = config.TELEGRAM_API_HASH
+    if key in ("account_2", "secondary", "rihan"):
+        if getattr(config, "TELEGRAM_API_ID_2", 0) and getattr(config, "TELEGRAM_API_HASH_2", None):
+            api_id = config.TELEGRAM_API_ID_2
+            api_hash = config.TELEGRAM_API_HASH_2
+
     session = get_session_for_account(key)
-    client = TelegramClient(session, config.TELEGRAM_API_ID, config.TELEGRAM_API_HASH)
+    client = TelegramClient(session, api_id, api_hash)
     await client.connect()
     
     if not await client.is_user_authorized():
-        logger.warning(f"Telegram account '{key}' is connected but not authorized. Login required.")
+        logger.warning(f"Telegram account '{key}' is connected but not authorized. Checking secondary fallback...")
+        if key in ("default", "account_1", "primary"):
+            try:
+                acc2_session = get_session_for_account("account_2")
+                acc2_id = getattr(config, "TELEGRAM_API_ID_2", None) or api_id
+                acc2_hash = getattr(config, "TELEGRAM_API_HASH_2", None) or api_hash
+                acc2_client = TelegramClient(acc2_session, acc2_id, acc2_hash)
+                await acc2_client.connect()
+                if await acc2_client.is_user_authorized():
+                    logger.info("Auto-fallback to authorized Telegram account #2 (rihan_session)")
+                    _CLIENTS[key] = acc2_client
+                    return acc2_client
+            except Exception as e:
+                logger.debug("Secondary account fallback check error: %s", e)
 
     _CLIENTS[key] = client
     return client

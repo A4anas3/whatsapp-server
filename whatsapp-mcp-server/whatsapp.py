@@ -4,13 +4,20 @@ import time
 from datetime import datetime
 from dataclasses import dataclass
 from typing import Optional, List, Tuple, Dict, Any
+import os
 import os.path
 import requests
 import json
 import audio
+from dotenv import load_dotenv
+
+# Load environment configuration from whatsapp-server and root .env
+load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '.env'))
+load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '.env'))
 
 MESSAGES_DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'whatsapp-bridge', 'store', 'messages.db')
-WHATSAPP_API_BASE_URL = "http://localhost:8080/api"
+WHATSAPP_BRIDGE_URL = (os.getenv("WHATSAPP_BRIDGE_URL") or "http://localhost:8080").rstrip("/")
+WHATSAPP_API_BASE_URL = (os.getenv("WHATSAPP_API_BASE_URL") or f"{WHATSAPP_BRIDGE_URL}/api").rstrip("/")
 
 @dataclass
 class Message:
@@ -50,6 +57,8 @@ class MessageContext:
     after: List[Message]
 
 def get_sender_name(sender_jid: str) -> str:
+    if not os.path.isfile(MESSAGES_DB_PATH):
+        return sender_jid.split("@")[0] if "@" in sender_jid else sender_jid
     try:
         conn = sqlite3.connect(MESSAGES_DB_PATH)
         cursor = conn.cursor()
@@ -134,8 +143,45 @@ def list_messages(
     include_context: bool = True,
     context_before: int = 1,
     context_after: int = 1
-) -> List[Message]:
+) -> str:
     """Get messages matching the specified criteria with optional context."""
+    if not os.path.isfile(MESSAGES_DB_PATH):
+        try:
+            params = {"limit": limit, "offset": page * limit}
+            if chat_jid:
+                params["chat_jid"] = chat_jid
+            if query:
+                params["query"] = query
+            if before:
+                params["before"] = before
+            if after:
+                params["after"] = after
+            resp = requests.get(f"{WHATSAPP_API_BASE_URL}/messages", params=params, timeout=12)
+            if resp.status_code == 200:
+                raw_msgs = resp.json().get("messages", [])
+                result = []
+                for m in raw_msgs:
+                    ts = datetime.utcnow()
+                    if m.get("timestamp"):
+                        try:
+                            ts = datetime.fromisoformat(m["timestamp"].replace("Z", "+00:00"))
+                        except Exception:
+                            pass
+                    result.append(Message(
+                        timestamp=ts,
+                        sender=m.get("sender", ""),
+                        chat_name=m.get("chat_name") or m.get("chat_jid", ""),
+                        content=m.get("content", ""),
+                        is_from_me=m.get("is_from_me", False),
+                        chat_jid=m.get("chat_jid", ""),
+                        id=m.get("id", ""),
+                        media_type=m.get("media_type")
+                    ))
+                return format_messages_list(result, show_chat_info=True)
+            return f"Error retrieving messages from WhatsApp bridge: HTTP {resp.status_code}"
+        except Exception as ex:
+            return f"Bridge connection error: {ex}"
+
     try:
         conn = sqlite3.connect(MESSAGES_DB_PATH)
         cursor = conn.cursor()
@@ -231,6 +277,10 @@ def get_message_context(
     after: int = 5
 ) -> MessageContext:
     """Get context around a specific message."""
+    if not os.path.isfile(MESSAGES_DB_PATH):
+        target = Message(timestamp=datetime.utcnow(), sender="", content="", is_from_me=False, chat_jid="", id=message_id)
+        return MessageContext(message=target, before=[], after=[])
+
     try:
         conn = sqlite3.connect(MESSAGES_DB_PATH)
         cursor = conn.cursor()
@@ -326,6 +376,56 @@ def list_chats(
     sort_by: str = "last_active"
 ) -> List[Chat]:
     """Get chats matching the specified criteria."""
+    if not os.path.isfile(MESSAGES_DB_PATH):
+        try:
+            params = {"limit": limit}
+            if query:
+                params["query"] = query
+            resp = requests.get(f"{WHATSAPP_API_BASE_URL}/chats", params=params, timeout=12)
+            result = []
+            if resp.status_code == 200:
+                data = resp.json()
+                for c in (data.get("chats") or []):
+                    lmt = None
+                    if c.get("last_message_time"):
+                        try:
+                            lmt = datetime.fromisoformat(c["last_message_time"].replace("Z", "+00:00"))
+                        except Exception:
+                            pass
+                    result.append(Chat(
+                        jid=c.get("jid", ""),
+                        name=c.get("name") or c.get("jid", ""),
+                        last_message_time=lmt,
+                        last_message=c.get("last_message"),
+                        last_sender=c.get("last_sender"),
+                        last_is_from_me=c.get("last_is_from_me", False),
+                    ))
+            # Also query channels (newsletters) to include them when searching
+            try:
+                ch_resp = requests.get(f"{WHATSAPP_API_BASE_URL}/channels", timeout=6)
+                if ch_resp.status_code == 200:
+                    ch_data = ch_resp.json()
+                    ch_list = ch_data if isinstance(ch_data, list) else ch_data.get("channels", [])
+                    q_lower = (query or "").lower()
+                    for ch in ch_list:
+                        ch_name = ch.get("name") or ch.get("title") or ""
+                        ch_jid = ch.get("id") or ch.get("jid") or ""
+                        if not query or q_lower in ch_name.lower() or q_lower in ch_jid.lower():
+                            result.insert(0, Chat(
+                                jid=ch_jid,
+                                name=f"[Channel] {ch_name}",
+                                last_message_time=None,
+                                last_message=f"Subscribers: {ch.get('subscribers', 0)} | Role: {ch.get('role', 'follower')}",
+                                last_sender="Newsletter",
+                                last_is_from_me=False
+                            ))
+            except Exception:
+                pass
+            return result
+        except Exception as e:
+            print(f"Bridge error in list_chats: {e}")
+            return []
+
     try:
         conn = sqlite3.connect(MESSAGES_DB_PATH)
         cursor = conn.cursor()
@@ -394,6 +494,25 @@ def list_chats(
 
 def search_contacts(query: str) -> List[Contact]:
     """Search contacts by name or phone number."""
+    if not os.path.isfile(MESSAGES_DB_PATH):
+        try:
+            params = {"type": "direct", "query": query, "limit": 50}
+            resp = requests.get(f"{WHATSAPP_API_BASE_URL}/chats", params=params, timeout=10)
+            if resp.status_code == 200:
+                data = resp.json()
+                return [
+                    Contact(
+                        phone_number=c["jid"].split("@")[0],
+                        name=c.get("name") or c["jid"].split("@")[0],
+                        jid=c["jid"]
+                    )
+                    for c in (data.get("chats") or [])
+                ]
+            return []
+        except Exception as e:
+            print(f"Bridge error in search_contacts: {e}")
+            return []
+
     try:
         conn = sqlite3.connect(MESSAGES_DB_PATH)
         cursor = conn.cursor()
@@ -442,6 +561,9 @@ def get_contact_chats(jid: str, limit: int = 20, page: int = 0) -> List[Chat]:
         limit: Maximum number of chats to return (default 20)
         page: Page number for pagination (default 0)
     """
+    if not os.path.isfile(MESSAGES_DB_PATH):
+        return list_chats(query=jid, limit=limit, page=page)
+
     try:
         conn = sqlite3.connect(MESSAGES_DB_PATH)
         cursor = conn.cursor()
@@ -485,8 +607,37 @@ def get_contact_chats(jid: str, limit: int = 20, page: int = 0) -> List[Chat]:
             conn.close()
 
 
-def get_last_interaction(jid: str) -> str:
+def get_last_interaction(jid: str) -> Optional[str]:
     """Get most recent message involving the contact."""
+    if not os.path.isfile(MESSAGES_DB_PATH):
+        try:
+            resp = requests.get(f"{WHATSAPP_API_BASE_URL}/messages", params={"chat_jid": jid, "limit": 1}, timeout=10)
+            if resp.status_code == 200:
+                msgs = resp.json().get("messages", [])
+                if msgs:
+                    m = msgs[0]
+                    ts = datetime.utcnow()
+                    if m.get("timestamp"):
+                        try:
+                            ts = datetime.fromisoformat(m["timestamp"].replace("Z", "+00:00"))
+                        except Exception:
+                            pass
+                    msg = Message(
+                        timestamp=ts,
+                        sender=m.get("sender", ""),
+                        chat_name=m.get("chat_name") or jid,
+                        content=m.get("content", ""),
+                        is_from_me=m.get("is_from_me", False),
+                        chat_jid=m.get("chat_jid", jid),
+                        id=m.get("id", ""),
+                        media_type=m.get("media_type")
+                    )
+                    return format_message(msg)
+            return None
+        except Exception as e:
+            print(f"Bridge error in get_last_interaction: {e}")
+            return None
+
     try:
         conn = sqlite3.connect(MESSAGES_DB_PATH)
         cursor = conn.cursor()
@@ -536,6 +687,39 @@ def get_last_interaction(jid: str) -> str:
 
 def get_chat(chat_jid: str, include_last_message: bool = True) -> Optional[Chat]:
     """Get chat metadata by JID."""
+    if not os.path.isfile(MESSAGES_DB_PATH):
+        try:
+            if chat_jid.endswith("@newsletter"):
+                ch_resp = requests.get(f"{WHATSAPP_API_BASE_URL}/channels", timeout=6)
+                if ch_resp.status_code == 200:
+                    for ch in ch_resp.json().get("channels", []):
+                        if ch.get("id") == chat_jid or ch.get("jid") == chat_jid:
+                            return Chat(
+                                jid=chat_jid,
+                                name=ch.get("name", ""),
+                                last_message_time=None,
+                                last_message=f"Subscribers: {ch.get('subscribers', 0)}",
+                            )
+            resp = requests.get(f"{WHATSAPP_API_BASE_URL}/chats", params={"query": chat_jid, "limit": 10}, timeout=10)
+            if resp.status_code == 200:
+                for c in resp.json().get("chats", []):
+                    if c["jid"] == chat_jid:
+                        lmt = None
+                        if c.get("last_message_time"):
+                            try:
+                                lmt = datetime.fromisoformat(c["last_message_time"].replace("Z", "+00:00"))
+                            except Exception:
+                                pass
+                        return Chat(
+                            jid=c["jid"],
+                            name=c.get("name"),
+                            last_message_time=lmt,
+                        )
+            return None
+        except Exception as e:
+            print(f"Bridge error in get_chat: {e}")
+            return None
+
     try:
         conn = sqlite3.connect(MESSAGES_DB_PATH)
         cursor = conn.cursor()
@@ -584,6 +768,22 @@ def get_chat(chat_jid: str, include_last_message: bool = True) -> Optional[Chat]
 
 def get_direct_chat_by_contact(sender_phone_number: str) -> Optional[Chat]:
     """Get chat metadata by sender phone number."""
+    if not os.path.isfile(MESSAGES_DB_PATH):
+        try:
+            resp = requests.get(f"{WHATSAPP_API_BASE_URL}/chats", params={"type": "direct", "query": sender_phone_number, "limit": 5}, timeout=10)
+            if resp.status_code == 200:
+                chats = resp.json().get("chats", [])
+                if chats:
+                    c = chats[0]
+                    return Chat(
+                        jid=c["jid"],
+                        name=c.get("name"),
+                        last_message_time=None
+                    )
+            return None
+        except Exception:
+            return None
+
     try:
         conn = sqlite3.connect(MESSAGES_DB_PATH)
         cursor = conn.cursor()
