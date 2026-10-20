@@ -35,3 +35,7 @@ TELEGRAM_SESSION_STRING_2 = os.getenv("TELEGRAM_SESSION_STRING_2", "")
 # SQLite Message Retention (days) - Default: 30 days (1 month). Set 0 to disable auto-cleanup.
 TELEGRAM_MESSAGE_RETENTION_DAYS = int(os.getenv("TELEGRAM_MESSAGE_RETENTION_DAYS", "30") or "30")
 
+# Telegram Official Bot Token (e.g. @SSBCoreAI_Defence_bot)
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN") or os.getenv("DEFENCE_BOT_TOKEN", "")
+
+

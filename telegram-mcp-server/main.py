@@ -59,8 +59,11 @@ from tools.bot import (
     bot_send_post as _bot_send_post,
     bot_send_document as _bot_send_document,
     bot_pin_message as _bot_pin_msg,
+    bot_get_me as _bot_get_me,
+    interact_with_bot as _interact_with_bot,
     get_accounts_status as _get_accounts_status,
 )
+
 
 
 # =========================================================================
@@ -1529,5 +1532,150 @@ async def telegram_user_settings(
         return await _get_user_profile(target, account)
 
 
+# =========================================================================
+# 5. TELEGRAM BOT API & AUTONOMOUS BOT INTERACTION TOOLS
+# =========================================================================
+
+@mcp.tool()
+async def telegram_bot_send_post(
+    chat_id: str,
+    text: str,
+    buttons: Optional[List[Dict[str, str]]] = None,
+    parse_mode: str = "HTML",
+    topic_id: Optional[int] = None
+) -> Dict[str, Any]:
+    """
+    Broadcast an official interactive HTML post with optional inline URL buttons via Telegram Bot API (e.g. @SSBCoreAI_Defence_bot).
+
+    WHEN TO USE:
+    - Publishing official channel broadcasts with branded call-to-action buttons (e.g. 'Register for Mock SSB', 'Download PDF', 'Join Live Webinar').
+    - Official announcements where Bot API formatting and rich buttons are preferred over user accounts.
+
+    ARGUMENTS:
+    - chat_id (str, required): Channel username (@my_channel), group ID (-100...), or user ID.
+    - text (str, required): Formatted post text (HTML supported).
+    - buttons (list of dict, optional): List of inline button dicts with 'text' and 'url' (e.g. [{"text": "Start Practice", "url": "https://ssbprep.com"}]).
+    - parse_mode (str, optional): 'HTML' (default) or 'MarkdownV2'.
+    - topic_id (int, optional): Forum topic thread ID.
+
+    RETURNS:
+    JSON dictionary confirming broadcast with message ID.
+    """
+    return await _bot_send_post(chat_id=chat_id, text=text, buttons=buttons, parse_mode=parse_mode, topic_id=topic_id)
+
+
+@mcp.tool()
+async def telegram_bot_send_document(
+    chat_id: str,
+    file_path: str,
+    caption: Optional[str] = None,
+    topic_id: Optional[int] = None
+) -> Dict[str, Any]:
+    """
+    Broadcast a PDF, document, study material, or media file to a channel/group via Telegram Bot API.
+
+    WHEN TO USE:
+    - Sending official SSB study PDFs, test question papers, current affairs magazines via Bot API.
+
+    ARGUMENTS:
+    - chat_id (str, required): Target chat username (@channel), group ID, or user ID.
+    - file_path (str, required): Absolute or relative path to local document or PDF.
+    - caption (str, optional): Optional caption text.
+    - topic_id (int, optional): Forum topic thread ID.
+
+    RETURNS:
+    JSON dictionary confirming document broadcast.
+    """
+    return await _bot_send_document(chat_id=chat_id, file_path=file_path, caption=caption, topic_id=topic_id)
+
+
+@mcp.tool()
+async def telegram_bot_pin_message(
+    chat_id: str,
+    message_id: int,
+    disable_notification: bool = False
+) -> Dict[str, Any]:
+    """
+    Pin a message in a channel or group using Telegram Bot API.
+
+    WHEN TO USE:
+    - Pinning official bot announcements, rules, or alerts at the top of a channel or group.
+
+    ARGUMENTS:
+    - chat_id (str, required): Channel or group ID.
+    - message_id (int, required): Numeric ID of message to pin.
+    - disable_notification (bool, optional): If True, pins silently without notifying all members.
+
+    RETURNS:
+    JSON dictionary confirming pin action.
+    """
+    return await _bot_pin_msg(chat_id=chat_id, message_id=message_id, disable_notification=disable_notification)
+
+
+@mcp.tool()
+async def telegram_interact_with_bot(
+    bot_username: str,
+    command: str,
+    args: Optional[str] = None,
+    wait_for_reply: bool = True,
+    timeout_seconds: float = 8.0,
+    account: str = "default"
+) -> Dict[str, Any]:
+    """
+    Autonomously interact with ANY Telegram Bot (e.g. @BotFather, @pehlakadam_bot, quiz bots, AI bots).
+    Sends commands (/start, /help, /newbot, etc.), queries, or messages, and captures the bot's direct reply text and inline buttons.
+
+    WHEN TO USE:
+    - Interacting with external Telegram bots: automating quiz bots, query bots, or admin bots.
+    - Sending /start commands or testing bot workflows.
+    - Retrieving dynamic responses or options from other Telegram bots.
+
+    ARGUMENTS:
+    - bot_username (str, required): Bot username (e.g. '@BotFather' or 'pehlakadam_bot').
+    - command (str, required): Command to execute (e.g. '/start', '/help', 'status').
+    - args (str, optional): Arguments to pass to the bot command.
+    - wait_for_reply (bool, optional): If True (default), waits for the bot's reply and returns its text and buttons.
+    - timeout_seconds (float, optional): Maximum seconds to wait for bot response (default 8.0s).
+    - account (str, optional): Account to send from (default: 'default').
+
+    RETURNS:
+    JSON dictionary with sent message info and bot's reply text and inline buttons.
+    """
+    return await _interact_with_bot(
+        bot_username=bot_username,
+        command=command,
+        args=args,
+        wait_for_reply=wait_for_reply,
+        timeout_seconds=timeout_seconds,
+        account=account
+    )
+
+
+@mcp.tool()
+async def telegram_get_status(
+    account: str = "default"
+) -> Dict[str, Any]:
+    """
+    Inspect connection health and operational readiness for Telegram MTProto accounts, official Bot API, and Groq Whisper transcription pool.
+
+    WHEN TO USE:
+    - Health diagnostics: verifying account auth, Bot API configuration, and transcription worker readiness.
+
+    ARGUMENTS:
+    - account (str, optional): Account identifier (default: 'default').
+
+    RETURNS:
+    JSON dictionary with MTProto accounts health, Bot API readiness, and Groq Whisper pool key metrics.
+    """
+    res = await _get_accounts_status(account=account)
+    if _get_transcriber_pool_status:
+        try:
+            res["groq_whisper_pool"] = _get_transcriber_pool_status()
+        except Exception:
+            pass
+    return res
+
+
 if __name__ == "__main__":
     mcp.run()
+
