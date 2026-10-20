@@ -75,6 +75,14 @@ async def get_client(account: str = "default") -> TelegramClient:
                 logger.debug("Secondary account fallback check error: %s", e)
 
     _CLIENTS[key] = client
+
+    # Attach 24/7 real-time message auto-save listener into SQLite
+    try:
+        from message_store import attach_realtime_listener
+        attach_realtime_listener(client, key)
+    except Exception as me:
+        logger.debug("Could not attach SQLite listener: %s", me)
+
     return client
 
 async def resolve_entity(client: TelegramClient, target: str):
@@ -96,3 +104,18 @@ async def resolve_entity(client: TelegramClient, target: str):
         clean_user = clean
 
     return await client.get_entity(clean_user)
+
+
+async def start_all_background_listeners():
+    """Initializes and connects all configured accounts to enable 24/7 background SQLite auto-save."""
+    accounts = ["default"]
+    if getattr(config, "TELEGRAM_SESSION_NAME_2", None) or getattr(config, "TELEGRAM_SESSION_STRING_2", None):
+        accounts.append("account_2")
+
+    for acc in accounts:
+        try:
+            await get_client(acc)
+            logger.info("Initialized 24/7 SQLite auto-save listener for account: %s", acc)
+        except Exception as e:
+            logger.debug("Background listener initialization skipped for account %s: %s", acc, e)
+

@@ -31,3 +31,7 @@ TELEGRAM_API_ID_2 = int(os.getenv("TELEGRAM_API_ID_2", "0") or "0")
 TELEGRAM_API_HASH_2 = os.getenv("TELEGRAM_API_HASH_2", "")
 TELEGRAM_SESSION_NAME_2 = os.getenv("TELEGRAM_SESSION_NAME_2", "rihan_session")
 TELEGRAM_SESSION_STRING_2 = os.getenv("TELEGRAM_SESSION_STRING_2", "")
+
+# SQLite Message Retention (days) - Default: 30 days (1 month). Set 0 to disable auto-cleanup.
+TELEGRAM_MESSAGE_RETENTION_DAYS = int(os.getenv("TELEGRAM_MESSAGE_RETENTION_DAYS", "30") or "30")
+

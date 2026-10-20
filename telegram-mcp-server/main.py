@@ -212,15 +212,17 @@ async def telegram_get_history(
     query: Optional[str] = None,
     limit: int = 20,
     offset_id: int = 0,
+    use_cache_only: bool = False,
     account: str = "default"
 ) -> Dict[str, Any]:
     """Fetch or search historical messages from a chat with backward pagination and media metadata.
     - If query is provided, searches messages matching keyword.
-    - Otherwise returns chronological message history up to offset_id.
+    - If use_cache_only=True, retrieves immediately from local SQLite database (instant response, zero rate-limits).
+    - Otherwise returns chronological message history up to offset_id from Telegram cloud and auto-caches into SQLite.
     """
     if query:
-        return await _search_msg(chat_id, query, limit, account)
-    return await _get_hist(chat_id, limit, offset_id, account)
+        return await _search_msg(chat_id, query, limit, use_cache_only=use_cache_only, account=account)
+    return await _get_hist(chat_id, limit, offset_id, use_cache_only=use_cache_only, account=account)
 
 
 # =========================================================================
@@ -384,6 +386,22 @@ async def telegram_get_status(account: str = "default") -> Dict[str, Any]:
         "success": True,
         "accounts": accounts,
         "speech_to_text_pool": pool
+    }
+
+
+@mcp.tool()
+async def telegram_cleanup_messages(days: Optional[int] = 30) -> Dict[str, Any]:
+    """Purge locally saved Telegram messages older than specified days (default: 30 days / 1 month).
+    - days: Retention period in days (default 30). Messages older than this are permanently deleted to free disk space.
+    """
+    from message_store import cleanup_old_messages
+    retention = days if days is not None else 30
+    deleted = cleanup_old_messages(days=retention)
+    return {
+        "success": True,
+        "deleted_count": deleted,
+        "retention_days": retention,
+        "message": f"Successfully deleted {deleted} local messages older than {retention} days."
     }
 
 

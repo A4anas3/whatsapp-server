@@ -39,6 +39,24 @@ async def send_message(
         kwargs["reply_to"] = int(reply_to_msg_id)
 
     msg = await client.send_message(entity, text, **kwargs)
+    try:
+        from message_store import store_message
+        store_message(
+            msg_id=msg.id,
+            chat_id=str(getattr(entity, "id", target)),
+            sender_id=str(getattr(msg, "sender_id", None)),
+            sender_name="Me",
+            text=msg.text or "",
+            timestamp=msg.date,
+            is_outgoing=True,
+            reply_to_msg_id=kwargs.get("reply_to"),
+            topic_id=topic_id,
+            chat_title=getattr(entity, "title", None) or getattr(entity, "first_name", str(target)),
+            account=account,
+        )
+    except Exception:
+        pass
+
     return {
         "success": True,
         "message_id": msg.id,
@@ -89,55 +107,134 @@ async def get_history(
     chat_id: str,
     limit: int = 20,
     offset_id: int = 0,
+    use_cache_only: bool = False,
     account: str = "default"
 ) -> Dict[str, Any]:
+    if use_cache_only:
+        try:
+            from message_store import get_local_history
+            local_msgs = get_local_history(chat_id=chat_id, limit=limit, offset_id=offset_id, account=account)
+            return {
+                "chat_id": chat_id,
+                "count": len(local_msgs),
+                "messages": local_msgs,
+                "source": "local_sqlite"
+            }
+        except Exception as e:
+            return {"chat_id": chat_id, "count": 0, "messages": [], "source": "local_sqlite", "error": str(e)}
+
     client = await telegram_client.get_client(account)
-    entity = await telegram_client.resolve_entity(client, chat_id)
+    try:
+        entity = await telegram_client.resolve_entity(client, chat_id)
+        messages = []
+        async for msg in client.iter_messages(entity, limit=limit, offset_id=offset_id):
+            sender_id = msg.sender_id
+            m_item = {
+                "id": msg.id,
+                "sender_id": sender_id,
+                "text": msg.text or "",
+                "date": msg.date.isoformat() if msg.date else None,
+                "is_reply": bool(msg.reply_to),
+                "reply_to_msg_id": msg.reply_to.reply_to_msg_id if msg.reply_to else None,
+                "media_type": type(msg.media).__name__ if msg.media else None
+            }
+            messages.append(m_item)
+            try:
+                from message_store import store_message
+                store_message(
+                    msg_id=msg.id,
+                    chat_id=str(getattr(entity, "id", chat_id)),
+                    sender_id=str(sender_id) if sender_id else None,
+                    sender_name=None,
+                    text=msg.text or "",
+                    timestamp=msg.date,
+                    is_outgoing=bool(msg.out),
+                    reply_to_msg_id=m_item["reply_to_msg_id"],
+                    media_type=m_item["media_type"],
+                    chat_title=getattr(entity, "title", None) or getattr(entity, "first_name", str(chat_id)),
+                    account=account,
+                )
+            except Exception:
+                pass
 
-    messages = []
-    async for msg in client.iter_messages(entity, limit=limit, offset_id=offset_id):
-        sender_id = msg.sender_id
-        messages.append({
-            "id": msg.id,
-            "sender_id": sender_id,
-            "text": msg.text or "",
-            "date": msg.date.isoformat() if msg.date else None,
-            "is_reply": bool(msg.reply_to),
-            "reply_to_msg_id": msg.reply_to.reply_to_msg_id if msg.reply_to else None,
-            "media_type": type(msg.media).__name__ if msg.media else None
-        })
-
-    return {
-        "chat_id": getattr(entity, "id", None),
-        "count": len(messages),
-        "messages": messages
-    }
+        return {
+            "chat_id": getattr(entity, "id", None),
+            "count": len(messages),
+            "messages": messages,
+            "source": "telegram_cloud"
+        }
+    except Exception as e:
+        # Fallback to local SQLite cache if cloud fetch is rate-limited or offline
+        try:
+            from message_store import get_local_history
+            local_msgs = get_local_history(chat_id=chat_id, limit=limit, offset_id=offset_id, account=account)
+            if local_msgs:
+                return {
+                    "chat_id": chat_id,
+                    "count": len(local_msgs),
+                    "messages": local_msgs,
+                    "source": "local_sqlite_fallback",
+                    "cloud_error": str(e)
+                }
+        except Exception:
+            pass
+        raise e
 
 
 async def search_messages(
     chat_id: str,
     query: str,
     limit: int = 20,
+    use_cache_only: bool = False,
     account: str = "default"
 ) -> Dict[str, Any]:
+    if use_cache_only:
+        try:
+            from message_store import search_local_messages
+            local_res = search_local_messages(query=query, chat_id=chat_id, limit=limit, account=account)
+            return {
+                "query": query,
+                "count": len(local_res),
+                "messages": local_res,
+                "source": "local_sqlite"
+            }
+        except Exception as e:
+            return {"query": query, "count": 0, "messages": [], "source": "local_sqlite", "error": str(e)}
     client = await telegram_client.get_client(account)
-    entity = await telegram_client.resolve_entity(client, chat_id)
+    try:
+        entity = await telegram_client.resolve_entity(client, chat_id)
+        results = []
+        async for msg in client.iter_messages(entity, search=query, limit=limit):
+            results.append({
+                "id": msg.id,
+                "sender_id": msg.sender_id,
+                "text": msg.text or "",
+                "date": msg.date.isoformat() if msg.date else None,
+                "media_type": type(msg.media).__name__ if msg.media else None
+            })
 
-    results = []
-    async for msg in client.iter_messages(entity, search=query, limit=limit):
-        results.append({
-            "id": msg.id,
-            "sender_id": msg.sender_id,
-            "text": msg.text or "",
-            "date": msg.date.isoformat() if msg.date else None,
-            "media_type": type(msg.media).__name__ if msg.media else None
-        })
-
-    return {
-        "query": query,
-        "count": len(results),
-        "messages": results
-    }
+        return {
+            "query": query,
+            "count": len(results),
+            "messages": results,
+            "source": "telegram_cloud"
+        }
+    except Exception as e:
+        # Fallback to local SQLite search if cloud rate-limited
+        try:
+            from message_store import search_local_messages
+            local_res = search_local_messages(query=query, chat_id=chat_id, limit=limit, account=account)
+            if local_res:
+                return {
+                    "query": query,
+                    "count": len(local_res),
+                    "messages": local_res,
+                    "source": "local_sqlite_fallback",
+                    "cloud_error": str(e)
+                }
+        except Exception:
+            pass
+        raise e
 
 
 async def mark_as_read(
