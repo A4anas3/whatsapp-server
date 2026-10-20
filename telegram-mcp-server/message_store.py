@@ -154,6 +154,14 @@ def store_message(
         return
     iso_time = timestamp.isoformat() if timestamp else datetime.now(timezone.utc).isoformat()
     clean_username = str(chat_username).lstrip("@").strip() if chat_username else None
+    
+    # Explicitly annotate photo/media attachment if text is empty
+    stored_text = text or ""
+    if not stored_text and media_type:
+        stored_text = f"[{media_type or 'Photo'} attachment on Telegram server - msg_id={msg_id}]"
+    elif media_type and not stored_text.lower().startswith("[photo"):
+        stored_text = f"[{media_type or 'Photo'} attachment on Telegram server - msg_id={msg_id}] {stored_text}"
+
     try:
         with _get_connection() as conn:
             conn.execute(
@@ -169,7 +177,7 @@ def store_message(
                     chat_title,
                     str(sender_id) if sender_id else None,
                     sender_name,
-                    text or "",
+                    stored_text,
                     iso_time,
                     bool(is_outgoing),
                     reply_to_msg_id,

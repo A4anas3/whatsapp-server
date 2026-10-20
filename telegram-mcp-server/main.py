@@ -1676,6 +1676,298 @@ async def telegram_get_status(
     return res
 
 
+# =========================================================================
+# HIGH-EFFICIENCY MEDIA BUNDLE & SERVER-SIDE TRANSFER TOOLS
+# =========================================================================
+
+@mcp.tool()
+async def telegram_get_media_bundle(
+    file_paths: Optional[List[str]] = None,
+    folder: Optional[str] = None,
+    manifest_metadata: Optional[List[Dict[str, Any]]] = None,
+    target_chat: Optional[str] = "Pehlakadamssb",
+    limit: int = 200,
+) -> Dict[str, Any]:
+    """
+    Package server-side media files (PPDT/TAT photos, debriefs, PDFs) into a single ZIP bundle with manifest.json.
+    Enables pulling all media through Cloudflare Tunnel in one shot (~28MB) instead of 40 separate calls.
+    Manifest maps each file to message_id, board, date, caption, and file size.
+    """
+    import zipfile
+    import re
+    import json
+    from datetime import datetime, timezone
+
+    base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+
+    resolved_files = []
+    if file_paths:
+        for fp in file_paths:
+            full_p = fp if os.path.isabs(fp) else os.path.join(base_dir, fp)
+            if os.path.exists(full_p) and os.path.isfile(full_p):
+                resolved_files.append(full_p)
+    else:
+        target_folder = folder or os.path.join("extracted_media", target_chat or "Pehlakadamssb")
+        full_dir = target_folder if os.path.isabs(target_folder) else os.path.join(base_dir, target_folder)
+        if os.path.exists(full_dir) and os.path.isdir(full_dir):
+            for fname in sorted(os.listdir(full_dir)):
+                if fname.lower().endswith((".jpg", ".jpeg", ".png", ".webp", ".pdf", ".mp4", ".ogg")):
+                    resolved_files.append(os.path.join(full_dir, fname))
+                    if len(resolved_files) >= limit:
+                        break
+
+    if not resolved_files:
+        return {"status": "error", "error": "No media files found for bundling."}
+
+    meta_by_name = {}
+    meta_by_id = {}
+    if manifest_metadata:
+        for item in manifest_metadata:
+            if isinstance(item, dict):
+                fn = item.get("file_name") or item.get("filename")
+                mid = item.get("message_id") or item.get("id")
+                if fn:
+                    meta_by_name[fn] = item
+                if mid:
+                    meta_by_id[str(mid)] = item
+
+    manifest_items = []
+    total_bytes = 0
+    for fpath in resolved_files:
+        fname = os.path.basename(fpath)
+        fsize = os.path.getsize(fpath)
+        total_bytes += fsize
+
+        mid_match = re.search(r'msg_(\d+)', fname)
+        msg_id = int(mid_match.group(1)) if mid_match else None
+        meta = meta_by_name.get(fname) or (meta_by_id.get(str(msg_id)) if msg_id else {}) or {}
+
+        ext = os.path.splitext(fname)[1].lower()
+        mime_map = {
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".png": "image/png",
+            ".webp": "image/webp",
+            ".pdf": "application/pdf",
+        }
+        mime = mime_map.get(ext, "application/octet-stream")
+
+        manifest_items.append({
+            "file_name": fname,
+            "message_id": meta.get("message_id") or msg_id,
+            "board": meta.get("board", "SSB"),
+            "date": meta.get("date"),
+            "caption": meta.get("caption", ""),
+            "size_bytes": fsize,
+            "mime_type": mime,
+        })
+
+    manifest_data = {
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "total_files": len(manifest_items),
+        "total_size_bytes": total_bytes,
+        "total_size_mb": round(total_bytes / (1024 * 1024), 2),
+        "target_chat": target_chat,
+        "files": manifest_items,
+    }
+
+    bundles_dir = os.path.join(base_dir, "extracted_media", "bundles")
+    os.makedirs(bundles_dir, exist_ok=True)
+    bundle_id = datetime.now().strftime("%Y%m%d_%H%M%S")
+    bundle_filename = f"media_bundle_{target_chat or 'ssb'}_{bundle_id}.zip"
+    bundle_path = os.path.join(bundles_dir, bundle_filename)
+
+    with zipfile.ZipFile(bundle_path, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("manifest.json", json.dumps(manifest_data, indent=2))
+        for fpath in resolved_files:
+            zf.write(fpath, arcname=os.path.basename(fpath))
+
+    zip_size_bytes = os.path.getsize(bundle_path)
+    return {
+        "status": "success",
+        "bundle_name": bundle_filename,
+        "total_files": len(manifest_items),
+        "total_size_mb": round(zip_size_bytes / (1024 * 1024), 2),
+        "raw_size_mb": manifest_data["total_size_mb"],
+        "download_url": f"/api/mcp-connector/media-bundle/download/{bundle_filename}",
+        "local_zip_path": bundle_path,
+        "manifest_preview": manifest_items[:5],
+    }
+
+
+@mcp.tool()
+async def telegram_get_media_file(
+    file_path: str,
+) -> Dict[str, Any]:
+    """Retrieve a single server-side media file as base64 for one-off lookups."""
+    import base64
+    base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+    full_p = file_path if os.path.isabs(file_path) else os.path.join(base_dir, file_path)
+
+    if not os.path.exists(full_p) or not os.path.isfile(full_p):
+        return {"status": "error", "error": f"File '{file_path}' not found on server."}
+
+    ext = os.path.splitext(full_p)[1].lower()
+    mime_map = {
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".png": "image/png",
+        ".webp": "image/webp",
+        ".pdf": "application/pdf",
+    }
+    mime = mime_map.get(ext, "application/octet-stream")
+    size = os.path.getsize(full_p)
+
+    with open(full_p, "rb") as f:
+        b64 = base64.b64encode(f.read()).decode("utf-8")
+
+    return {
+        "status": "success",
+        "file_name": os.path.basename(full_p),
+        "file_path": full_p,
+        "size_bytes": size,
+        "size_kb": round(size / 1024, 1),
+        "mime_type": mime,
+        "base64_data": b64,
+    }
+
+
+@mcp.tool()
+async def telegram_extract_pdf_text(
+    file_path: str,
+    max_pages: int = 50,
+) -> Dict[str, Any]:
+    """Extract structured text, pages, and metadata from large PDF booklets."""
+    import pypdf
+    base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+    full_p = file_path if os.path.isabs(file_path) else os.path.join(base_dir, file_path)
+
+    if not os.path.exists(full_p):
+        return {"status": "error", "error": f"PDF '{file_path}' not found on server."}
+
+    try:
+        reader = pypdf.PdfReader(full_p)
+        total_pages = len(reader.pages)
+        pages_to_read = min(total_pages, max_pages)
+
+        extracted_pages = []
+        full_text_chunks = []
+        for i in range(pages_to_read):
+            page_text = reader.pages[i].extract_text() or ""
+            extracted_pages.append({"page": i + 1, "text_length": len(page_text), "preview": page_text[:200]})
+            full_text_chunks.append(f"--- Page {i + 1} ---\n{page_text}")
+
+        meta = {}
+        if reader.metadata:
+            meta = {
+                "title": getattr(reader.metadata, "title", None),
+                "author": getattr(reader.metadata, "author", None),
+                "subject": getattr(reader.metadata, "subject", None),
+            }
+
+        return {
+            "status": "success",
+            "file_name": os.path.basename(full_p),
+            "total_pages": total_pages,
+            "pages_read": pages_to_read,
+            "metadata": meta,
+            "extracted_text": "\n\n".join(full_text_chunks),
+            "page_summaries": extracted_pages,
+        }
+    except Exception as e:
+        return {"status": "error", "error": f"PDF extraction failed: {str(e)}"}
+
+
+@mcp.tool()
+async def telegram_upload_media_file(
+    file_name: str,
+    base64_data: str,
+    target_folder: str = "extracted_media/recreations",
+) -> Dict[str, Any]:
+    """Upload a recreation, cleaned-up SSB image, or PDF from local workspace to server storage."""
+    import base64
+    base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+    full_dir = target_folder if os.path.isabs(target_folder) else os.path.join(base_dir, target_folder)
+    os.makedirs(full_dir, exist_ok=True)
+
+    clean_name = os.path.basename(file_name)
+    save_path = os.path.join(full_dir, clean_name)
+
+    try:
+        raw_bytes = base64.b64decode(base64_data)
+        with open(save_path, "wb") as f:
+            f.write(raw_bytes)
+
+        return {
+            "status": "success",
+            "file_name": clean_name,
+            "saved_path": save_path,
+            "size_bytes": len(raw_bytes),
+            "size_kb": round(len(raw_bytes) / 1024, 1),
+        }
+    except Exception as e:
+        return {"status": "error", "error": f"Upload failed: {str(e)}"}
+
+
+@mcp.tool()
+async def telegram_send_server_file(
+    target: str,
+    file_path: Optional[str] = None,
+    message_id_to_forward: Optional[int] = None,
+    from_chat: Optional[str] = None,
+    caption: str = "",
+    topic_id: Optional[int] = None,
+    account: str = "default",
+) -> Dict[str, Any]:
+    """
+    Send or forward a photo/file directly on Telegram servers without downloading to local disk.
+    If message_id_to_forward is provided, streams the media handle directly between Telegram chats.
+    """
+    import telegram_client
+    client = await telegram_client.get_client(account)
+    target_entity = await telegram_client.resolve_entity(client, target)
+
+    kwargs = {}
+    if topic_id:
+        kwargs["reply_to"] = int(topic_id)
+
+    try:
+        if message_id_to_forward:
+            src_entity = target_entity
+            if from_chat:
+                src_entity = await telegram_client.resolve_entity(client, from_chat)
+            msg = await client.get_messages(src_entity, ids=int(message_id_to_forward))
+            if not msg or not msg.media:
+                return {"status": "error", "error": f"Message {message_id_to_forward} has no media."}
+            sent_msg = await client.send_file(target_entity, msg.media, caption=caption or msg.text or "", **kwargs)
+            return {
+                "success": True,
+                "sent_directly_on_server": True,
+                "message_id": sent_msg.id,
+                "target": target,
+                "caption": caption or msg.text or "",
+            }
+
+        if not file_path:
+            return {"status": "error", "error": "file_path or message_id_to_forward required"}
+
+        base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        full_p = file_path if os.path.isabs(file_path) else os.path.join(base_dir, file_path)
+        if not os.path.exists(full_p):
+            return {"status": "error", "error": f"File '{file_path}' not found."}
+
+        sent_msg = await client.send_file(target_entity, full_p, caption=caption, **kwargs)
+        return {
+            "success": True,
+            "message_id": sent_msg.id,
+            "target": target,
+            "file_name": os.path.basename(full_p),
+        }
+    except Exception as e:
+        return {"status": "error", "error": str(e)}
+
+
 if __name__ == "__main__":
     mcp.run()
+
 
