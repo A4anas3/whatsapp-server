@@ -1,14 +1,34 @@
 import os
+import sys
 import random
 import asyncio
 from datetime import datetime
 from typing import Optional, List, Dict, Any
-from telethon.tl.types import User, Channel, Chat, ReactionEmoji
+from telethon.tl.types import (
+    User, Channel, Chat, ReactionEmoji,
+    Poll, PollAnswer, InputMediaPoll, TextWithEntities
+)
 from telethon.tl.functions.messages import (
     SendReactionRequest,
     UpdatePinnedMessageRequest,
 )
 import telegram_client
+
+try:
+    from message_store import store_message, get_local_history, search_local_messages
+except ImportError:
+    store_message = None
+    get_local_history = None
+    search_local_messages = None
+
+ws_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+if ws_dir not in sys.path:
+    sys.path.insert(0, ws_dir)
+
+try:
+    import groq_transcriber
+except ImportError:
+    groq_transcriber = None
 
 
 async def send_message(
@@ -39,23 +59,26 @@ async def send_message(
         kwargs["reply_to"] = int(reply_to_msg_id)
 
     msg = await client.send_message(entity, text, **kwargs)
-    try:
-        from message_store import store_message
-        store_message(
-            msg_id=msg.id,
-            chat_id=str(getattr(entity, "id", target)),
-            sender_id=str(getattr(msg, "sender_id", None)),
-            sender_name="Me",
-            text=msg.text or "",
-            timestamp=msg.date,
-            is_outgoing=True,
-            reply_to_msg_id=kwargs.get("reply_to"),
-            topic_id=topic_id,
-            chat_title=getattr(entity, "title", None) or getattr(entity, "first_name", str(target)),
-            account=account,
-        )
-    except Exception:
-        pass
+    chat_type = "user" if isinstance(entity, User) else ("channel" if getattr(entity, "broadcast", False) else "group")
+    if store_message:
+        try:
+            store_message(
+                msg_id=msg.id,
+                chat_id=str(getattr(entity, "id", target)),
+                sender_id=str(getattr(msg, "sender_id", None)),
+                sender_name="Me",
+                text=msg.text or "",
+                timestamp=msg.date,
+                is_outgoing=True,
+                reply_to_msg_id=kwargs.get("reply_to"),
+                topic_id=topic_id,
+                chat_title=getattr(entity, "title", None) or getattr(entity, "first_name", str(target)),
+                chat_username=getattr(entity, "username", None),
+                chat_type=chat_type,
+                account=account,
+            )
+        except Exception:
+            pass
 
     return {
         "success": True,
@@ -71,16 +94,32 @@ async def forward_messages(
     from_chat: str,
     message_ids: List[int],
     to_chat: str,
+    topic_id: Optional[int] = None,
+    drop_author: bool = False,
+    silent: bool = False,
     account: str = "default"
 ) -> Dict[str, Any]:
+    """Forward messages between any Telegram groups, channels, or chats with optional topic targeting and author stripping."""
     client = await telegram_client.get_client(account)
     from_entity = await telegram_client.resolve_entity(client, from_chat)
     to_entity = await telegram_client.resolve_entity(client, to_chat)
 
-    forwarded = await client.forward_messages(to_entity, message_ids, from_entity)
+    kwargs: Dict[str, Any] = {}
+    if topic_id:
+        kwargs["reply_to"] = int(topic_id)
+    if drop_author:
+        kwargs["drop_author"] = True
+    if silent:
+        kwargs["silent"] = True
+
+    forwarded = await client.forward_messages(to_entity, message_ids, from_entity, **kwargs)
     fwd_ids = [m.id for m in forwarded] if isinstance(forwarded, list) else [forwarded.id]
     return {
         "success": True,
+        "from_chat": str(from_chat),
+        "to_chat": str(to_chat),
+        "topic_id": topic_id,
+        "drop_author": drop_author,
         "forwarded_count": len(fwd_ids),
         "forwarded_ids": fwd_ids
     }
@@ -98,8 +137,29 @@ async def delete_messages(
     await client.delete_messages(entity, message_ids, revoke=revoke)
     return {
         "success": True,
-        "deleted_ids": message_ids,
-        "revoked_for_everyone": revoke
+        "chat_id": getattr(entity, "id", None),
+        "deleted_count": len(message_ids),
+        "deleted_ids": message_ids
+    }
+
+
+async def mark_as_read(
+    chat_id: str,
+    max_id: Optional[int] = None,
+    account: str = "default"
+) -> Dict[str, Any]:
+    client = await telegram_client.get_client(account)
+    entity = await telegram_client.resolve_entity(client, chat_id)
+
+    if max_id:
+        await client.send_read_acknowledge(entity, max_id=int(max_id))
+    else:
+        await client.send_read_acknowledge(entity)
+
+    return {
+        "success": True,
+        "chat_id": getattr(entity, "id", None),
+        "max_id": max_id
     }
 
 
@@ -110,9 +170,8 @@ async def get_history(
     use_cache_only: bool = False,
     account: str = "default"
 ) -> Dict[str, Any]:
-    if use_cache_only:
+    if use_cache_only and get_local_history:
         try:
-            from message_store import get_local_history
             local_msgs = get_local_history(chat_id=chat_id, limit=limit, offset_id=offset_id, account=account)
             return {
                 "chat_id": chat_id,
@@ -126,9 +185,16 @@ async def get_history(
     client = await telegram_client.get_client(account)
     try:
         entity = await telegram_client.resolve_entity(client, chat_id)
+        chat_type = "user" if isinstance(entity, User) else ("channel" if getattr(entity, "broadcast", False) else "group")
+        chat_username = getattr(entity, "username", None)
+        chat_title = getattr(entity, "title", None) or getattr(entity, "first_name", str(chat_id))
         messages = []
         async for msg in client.iter_messages(entity, limit=limit, offset_id=offset_id):
             sender_id = msg.sender_id
+            topic_id = None
+            if hasattr(msg, "reply_to") and msg.reply_to and getattr(msg.reply_to, "forum_topic", False):
+                topic_id = msg.reply_to.reply_to_msg_id
+
             m_item = {
                 "id": msg.id,
                 "sender_id": sender_id,
@@ -136,26 +202,36 @@ async def get_history(
                 "date": msg.date.isoformat() if msg.date else None,
                 "is_reply": bool(msg.reply_to),
                 "reply_to_msg_id": msg.reply_to.reply_to_msg_id if msg.reply_to else None,
+                "topic_id": topic_id,
                 "media_type": type(msg.media).__name__ if msg.media else None
             }
             messages.append(m_item)
-            try:
-                from message_store import store_message
-                store_message(
-                    msg_id=msg.id,
-                    chat_id=str(getattr(entity, "id", chat_id)),
-                    sender_id=str(sender_id) if sender_id else None,
-                    sender_name=None,
-                    text=msg.text or "",
-                    timestamp=msg.date,
-                    is_outgoing=bool(msg.out),
-                    reply_to_msg_id=m_item["reply_to_msg_id"],
-                    media_type=m_item["media_type"],
-                    chat_title=getattr(entity, "title", None) or getattr(entity, "first_name", str(chat_id)),
-                    account=account,
-                )
-            except Exception:
-                pass
+            sender_name = "Me" if msg.out else None
+            if not sender_name:
+                sender_obj = getattr(msg, "sender", None)
+                if sender_obj:
+                    sender_name = getattr(sender_obj, "username", None) or getattr(sender_obj, "first_name", None)
+
+            if store_message:
+                try:
+                    store_message(
+                        msg_id=msg.id,
+                        chat_id=str(getattr(entity, "id", chat_id)),
+                        sender_id=str(sender_id) if sender_id else None,
+                        sender_name=sender_name,
+                        text=msg.text or "",
+                        timestamp=msg.date,
+                        is_outgoing=bool(msg.out),
+                        reply_to_msg_id=m_item["reply_to_msg_id"],
+                        topic_id=topic_id,
+                        media_type=m_item["media_type"],
+                        chat_title=chat_title,
+                        chat_username=chat_username,
+                        chat_type=chat_type,
+                        account=account,
+                    )
+                except Exception:
+                    pass
 
         return {
             "chat_id": getattr(entity, "id", None),
@@ -165,19 +241,19 @@ async def get_history(
         }
     except Exception as e:
         # Fallback to local SQLite cache if cloud fetch is rate-limited or offline
-        try:
-            from message_store import get_local_history
-            local_msgs = get_local_history(chat_id=chat_id, limit=limit, offset_id=offset_id, account=account)
-            if local_msgs:
-                return {
-                    "chat_id": chat_id,
-                    "count": len(local_msgs),
-                    "messages": local_msgs,
-                    "source": "local_sqlite_fallback",
-                    "cloud_error": str(e)
-                }
-        except Exception:
-            pass
+        if get_local_history:
+            try:
+                local_msgs = get_local_history(chat_id=chat_id, limit=limit, offset_id=offset_id, account=account)
+                if local_msgs:
+                    return {
+                        "chat_id": chat_id,
+                        "count": len(local_msgs),
+                        "messages": local_msgs,
+                        "source": "local_sqlite_fallback",
+                        "cloud_error": str(e)
+                    }
+            except Exception:
+                pass
         raise e
 
 
@@ -188,9 +264,8 @@ async def search_messages(
     use_cache_only: bool = False,
     account: str = "default"
 ) -> Dict[str, Any]:
-    if use_cache_only:
+    if use_cache_only and search_local_messages:
         try:
-            from message_store import search_local_messages
             local_res = search_local_messages(query=query, chat_id=chat_id, limit=limit, account=account)
             return {
                 "query": query,
@@ -200,6 +275,7 @@ async def search_messages(
             }
         except Exception as e:
             return {"query": query, "count": 0, "messages": [], "source": "local_sqlite", "error": str(e)}
+
     client = await telegram_client.get_client(account)
     try:
         entity = await telegram_client.resolve_entity(client, chat_id)
@@ -221,76 +297,43 @@ async def search_messages(
         }
     except Exception as e:
         # Fallback to local SQLite search if cloud rate-limited
-        try:
-            from message_store import search_local_messages
-            local_res = search_local_messages(query=query, chat_id=chat_id, limit=limit, account=account)
-            if local_res:
-                return {
-                    "query": query,
-                    "count": len(local_res),
-                    "messages": local_res,
-                    "source": "local_sqlite_fallback",
-                    "cloud_error": str(e)
-                }
-        except Exception:
-            pass
+        if search_local_messages:
+            try:
+                local_res = search_local_messages(query=query, chat_id=chat_id, limit=limit, account=account)
+                if local_res:
+                    return {
+                        "query": query,
+                        "count": len(local_res),
+                        "messages": local_res,
+                        "source": "local_sqlite_fallback",
+                        "cloud_error": str(e)
+                    }
+            except Exception:
+                pass
         raise e
-
-
-async def mark_as_read(
-    chat_id: str,
-    max_id: Optional[int] = None,
-    message_ids: Optional[List[int]] = None,
-    account: str = "default"
-) -> Dict[str, Any]:
-    """Mark incoming messages in Telegram as read, triggering double ticks (seen) for the sender.
-    
-    If message_ids is given, marks those specific messages.
-    If max_id is given, marks all messages up to that ID.
-    If neither is given, marks all unread messages in the chat as read.
-    """
-    client = await telegram_client.get_client(account)
-    entity = await telegram_client.resolve_entity(client, chat_id)
-    
-    if message_ids:
-        await client.send_read_acknowledge(entity, message=message_ids)
-    elif max_id:
-        await client.send_read_acknowledge(entity, max_id=max_id)
-    else:
-        await client.send_read_acknowledge(entity)
-
-    return {
-        "success": True,
-        "chat_id": getattr(entity, "id", None),
-        "max_id": max_id,
-        "message_ids": message_ids,
-        "status": "marked_as_read (double ticks sent)"
-    }
 
 
 async def react_to_message(
     chat_id: str,
     message_id: int,
-    emoji: str = "👍",
+    reaction: str = "👍",
     account: str = "default"
 ) -> Dict[str, Any]:
-    """React with an emoji (e.g. 👍, ❤️, 🔥, 🚀) to any Telegram message, or pass emoji='' to remove."""
     client = await telegram_client.get_client(account)
     entity = await telegram_client.resolve_entity(client, chat_id)
 
-    clean_emoji = (emoji or "").strip()
-    reaction_list = [ReactionEmoji(emoticon=clean_emoji)] if clean_emoji else []
-
+    reaction_obj = [ReactionEmoji(emoticon=reaction)] if reaction else []
     await client(SendReactionRequest(
         peer=entity,
         msg_id=int(message_id),
-        reaction=reaction_list
+        reaction=reaction_obj
     ))
+
     return {
         "success": True,
         "chat_id": getattr(entity, "id", None),
         "message_id": message_id,
-        "reaction": clean_emoji or "removed"
+        "reaction": reaction
     }
 
 
@@ -339,7 +382,8 @@ async def pin_message(
     return {
         "success": True,
         "chat_id": getattr(entity, "id", None),
-        "pinned_message_id": message_id,
+        "message_id": message_id,
+        "pinned": True,
         "notify": notify
     }
 
@@ -349,7 +393,7 @@ async def unpin_message(
     message_id: Optional[int] = None,
     account: str = "default"
 ) -> Dict[str, Any]:
-    """Unpin a message in a Telegram chat or unpin all pinned messages if message_id is None."""
+    """Unpin a specific message or unpin all messages in a Telegram chat."""
     client = await telegram_client.get_client(account)
     entity = await telegram_client.resolve_entity(client, chat_id)
 
@@ -369,24 +413,21 @@ async def send_file(
     topic_id: Optional[int] = None,
     account: str = "default"
 ) -> Dict[str, Any]:
-    """Send an image, PDF document, voice audio, or file attachment to a Telegram chat with caption."""
+    """Send document, photo, video, or audio file to a chat with optional caption and topic_id."""
     client = await telegram_client.get_client(account)
     entity = await telegram_client.resolve_entity(client, chat_id)
 
-    if not os.path.exists(file_path):
-        raise FileNotFoundError(f"Local file not found: {file_path}")
-
-    kwargs: Dict[str, Any] = {"caption": caption}
+    kwargs = {}
     if topic_id:
         kwargs["reply_to"] = int(topic_id)
 
-    msg = await client.send_file(entity, file_path, **kwargs)
+    msg = await client.send_file(entity, file_path, caption=caption, **kwargs)
     return {
         "success": True,
         "message_id": msg.id,
         "chat_id": getattr(entity, "id", None),
-        "file_name": os.path.basename(file_path),
-        "date": msg.date.isoformat() if msg.date else None
+        "file_path": file_path,
+        "caption": caption
     }
 
 
@@ -427,9 +468,6 @@ async def create_poll(
     account: str = "default"
 ) -> Dict[str, Any]:
     """Create an interactive Telegram poll or quiz question with multiple choice options."""
-    from telethon.tl.types import Poll, PollAnswer, InputMediaPoll, TextWithEntities
-    import random
-
     client = await telegram_client.get_client(account)
     entity = await telegram_client.resolve_entity(client, chat_id)
 
@@ -494,12 +532,6 @@ async def transcribe_voice(
     account: str = "default"
 ) -> Dict[str, Any]:
     """Transcribe a voice note or audio/video message in Telegram into text using Groq Whisper (Whisper Large v3 Turbo with multi-key round-robin rotation and RPM tracking)."""
-    import sys
-    ws_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-    if ws_dir not in sys.path:
-        sys.path.insert(0, ws_dir)
-    import groq_transcriber
-
     client = await telegram_client.get_client(account)
     entity = await telegram_client.resolve_entity(client, chat_id)
 
@@ -513,24 +545,26 @@ async def transcribe_voice(
     saved_path = await client.download_media(msg, file=target_dir)
 
     # 2. Transcribe using Groq Whisper (Round-Robin Multi-Key Pool with RPM rate limiting)
-    try:
-        res = await groq_transcriber.transcribe_audio_file(saved_path)
-        if res.get("success"):
-            return {
-                "success": True,
-                "chat_id": str(chat_id),
-                "message_id": int(message_id),
-                "text": res.get("text", ""),
-                "provider": "groq_whisper",
-                "model": res.get("model", "whisper-large-v3-turbo"),
-                "key_used": res.get("key_used"),
-                "file_name": res.get("file_name"),
-                "account": account
-            }
-        else:
-            logger_err = res.get("error")
-    except Exception as e:
-        logger_err = str(e)
+    logger_err = None
+    if groq_transcriber:
+        try:
+            res = await groq_transcriber.transcribe_audio_file(saved_path)
+            if res.get("success"):
+                return {
+                    "success": True,
+                    "chat_id": str(chat_id),
+                    "message_id": int(message_id),
+                    "text": res.get("text", ""),
+                    "provider": "groq_whisper",
+                    "model": res.get("model", "whisper-large-v3-turbo"),
+                    "key_used": res.get("key_used"),
+                    "file_name": res.get("file_name"),
+                    "account": account
+                }
+            else:
+                logger_err = res.get("error")
+        except Exception as e:
+            logger_err = str(e)
 
     # 3. Fallback: Telegram native transcription (if available)
     try:
@@ -563,12 +597,9 @@ async def transcribe_voice(
 
 async def get_transcriber_pool_status() -> Dict[str, Any]:
     """Inspect active Groq API keys, current RPM requests, and rate limit cooldown health."""
+    if not groq_transcriber:
+        return {"success": False, "error": "groq_transcriber module not available"}
     try:
-        import sys
-        ws_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-        if ws_dir not in sys.path:
-            sys.path.insert(0, ws_dir)
-        import groq_transcriber
         return {
             "success": True,
             "total_keys": len(groq_transcriber.get_pool_status()),
@@ -576,6 +607,3 @@ async def get_transcriber_pool_status() -> Dict[str, Any]:
         }
     except Exception as e:
         return {"success": False, "error": str(e)}
-
-
-

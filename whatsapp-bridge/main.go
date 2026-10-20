@@ -1950,6 +1950,84 @@ h2{color:#00a884;margin-top:0;}ol{text-align:left;line-height:1.6;font-size:14px
 		})
 	})
 
+	// Handler for Unlinking Group from Community
+	type UnlinkCommunityReq struct {
+		CommunityJID string `json:"community_jid"`
+		GroupJID     string `json:"group_jid"`
+	}
+	http.HandleFunc("/api/community/unlink", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		var req UnlinkCommunityReq
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "Invalid json", http.StatusBadRequest)
+			return
+		}
+		cStr := req.CommunityJID
+		if !strings.Contains(cStr, "@") {
+			cStr = cStr + "@g.us"
+		}
+		gStr := req.GroupJID
+		if !strings.Contains(gStr, "@") {
+			gStr = gStr + "@g.us"
+		}
+		cJID, err := types.ParseJID(cStr)
+		if err != nil {
+			http.Error(w, fmt.Sprintf("Invalid community_jid: %v", err), http.StatusBadRequest)
+			return
+		}
+		gJID, err := types.ParseJID(gStr)
+		if err != nil {
+			http.Error(w, fmt.Sprintf("Invalid group_jid: %v", err), http.StatusBadRequest)
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		err = client.UnlinkGroup(ctx, cJID, gJID)
+		if err != nil {
+			http.Error(w, fmt.Sprintf("Failed to unlink group from community: %v", err), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"success":       true,
+			"community_jid": cStr,
+			"group_jid":     gStr,
+		})
+	})
+
+	// Handler for Listing Community Subgroups
+	http.HandleFunc("/api/community/subgroups", func(w http.ResponseWriter, r *http.Request) {
+		communityJIDStr := r.URL.Query().Get("community_jid")
+		if communityJIDStr == "" {
+			http.Error(w, "community_jid is required", http.StatusBadRequest)
+			return
+		}
+		if !strings.Contains(communityJIDStr, "@") {
+			communityJIDStr = communityJIDStr + "@g.us"
+		}
+		cJID, err := types.ParseJID(communityJIDStr)
+		if err != nil {
+			http.Error(w, fmt.Sprintf("Invalid community_jid: %v", err), http.StatusBadRequest)
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		subGroups, err := client.GetSubGroups(ctx, cJID)
+		if err != nil {
+			http.Error(w, fmt.Sprintf("Failed to get community subgroups: %v", err), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"success":       true,
+			"community_jid": communityJIDStr,
+			"subgroups":     subGroups,
+		})
+	})
+
 	serverAddr := fmt.Sprintf(":%d", port)
 	fmt.Printf("Starting REST API server on %s...\n", serverAddr)
 

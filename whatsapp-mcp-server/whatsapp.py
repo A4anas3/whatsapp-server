@@ -1131,6 +1131,31 @@ def link_group_to_community(community_jid: str, group_jid: str) -> Dict[str, Any
         return {"success": False, "error": str(e)}
 
 
+def unlink_group_from_community(community_jid: str, group_jid: str) -> Dict[str, Any]:
+    """Unlink / remove an existing group from a WhatsApp Community parent."""
+    try:
+        url = f"{WHATSAPP_API_BASE_URL}/community/unlink"
+        resp = requests.post(url, json={"community_jid": community_jid.strip(), "group_jid": group_jid.strip()}, timeout=15)
+        if resp.status_code == 200:
+            return resp.json()
+        return {"success": False, "error": f"HTTP {resp.status_code} - {resp.text}"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+def list_community_subgroups(community_jid: str) -> Dict[str, Any]:
+    """List all subgroups linked under a WhatsApp Community parent."""
+    try:
+        url = f"{WHATSAPP_API_BASE_URL}/community/subgroups"
+        resp = requests.get(url, params={"community_jid": community_jid.strip()}, timeout=15)
+        if resp.status_code == 200:
+            return resp.json()
+        return {"success": False, "error": f"HTTP {resp.status_code} - {resp.text}"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+
 def extract_group_contacts(group_jid: str, include_admins_only: bool = False) -> Dict[str, Any]:
     """Extract and clean all contact phone numbers from a WhatsApp group."""
     info = get_group_info(group_jid)

@@ -145,12 +145,15 @@ def store_message(
     topic_id: Optional[int] = None,
     media_type: Optional[str] = None,
     chat_title: Optional[str] = None,
+    chat_username: Optional[str] = None,
+    chat_type: Optional[str] = None,
     account: str = "default",
 ):
-    """Inserts or updates a single message in SQLite and checks periodic retention."""
+    """Inserts or updates a single message in SQLite and updates the chat metadata (including username and user ID)."""
     if not msg_id or not chat_id:
         return
     iso_time = timestamp.isoformat() if timestamp else datetime.now(timezone.utc).isoformat()
+    clean_username = str(chat_username).lstrip("@").strip() if chat_username else None
     try:
         with _get_connection() as conn:
             conn.execute(
@@ -175,16 +178,18 @@ def store_message(
                     str(account).lower(),
                 ),
             )
-            # Update last activity in telegram_chats
+            # Update last activity, username, and type in telegram_chats
             conn.execute(
                 """
-                INSERT INTO telegram_chats (chat_id, account, title, last_message_time)
-                VALUES (?, ?, ?, ?)
+                INSERT INTO telegram_chats (chat_id, account, title, username, chat_type, last_message_time)
+                VALUES (?, ?, ?, ?, ?, ?)
                 ON CONFLICT(chat_id, account) DO UPDATE SET
                     title = coalesce(excluded.title, telegram_chats.title),
+                    username = coalesce(excluded.username, telegram_chats.username),
+                    chat_type = coalesce(excluded.chat_type, telegram_chats.chat_type),
                     last_message_time = excluded.last_message_time
                 """,
-                (str(chat_id), str(account).lower(), chat_title, iso_time),
+                (str(chat_id), str(account).lower(), chat_title, clean_username, chat_type, iso_time),
             )
             conn.commit()
 
@@ -200,18 +205,26 @@ def get_local_history(
     offset_id: int = 0,
     account: str = "default",
 ) -> List[Dict[str, Any]]:
-    """Retrieves cached message history from SQLite for instant offline response."""
+    """Retrieves cached message history from SQLite by User ID, Chat ID, or Username."""
     clean_account = str(account).lower()
-    clean_chat = str(chat_id)
+    clean_chat = str(chat_id).strip()
+    clean_username = clean_chat.lstrip("@").lower()
     try:
         with _get_connection() as conn:
             query = """
                 SELECT id, chat_id, sender_id, sender_name, text, timestamp,
                        is_outgoing, reply_to_msg_id, topic_id, media_type
                 FROM telegram_messages
-                WHERE chat_id = ? AND account = ?
+                WHERE account = ?
+                  AND (
+                    chat_id = ?
+                    OR chat_id IN (
+                        SELECT chat_id FROM telegram_chats
+                        WHERE LOWER(username) = ? OR LOWER(username) = ?
+                    )
+                  )
             """
-            params = [clean_chat, clean_account]
+            params = [clean_account, clean_chat, clean_username, f"@{clean_username}"]
             if offset_id > 0:
                 query += " AND id < ?"
                 params.append(offset_id)
@@ -247,20 +260,27 @@ def search_local_messages(
     limit: int = 20,
     account: str = "default",
 ) -> List[Dict[str, Any]]:
-    """Performs instant keyword search on local SQLite messages."""
+    """Performs instant keyword search on local SQLite messages matching text, sender username, or User ID."""
     clean_account = str(account).lower()
+    clean_query = str(query).strip()
     try:
         with _get_connection() as conn:
             sql = """
                 SELECT id, chat_id, chat_title, sender_id, sender_name, text, timestamp,
                        is_outgoing, media_type
                 FROM telegram_messages
-                WHERE account = ? AND text LIKE ?
+                WHERE account = ?
+                  AND (text LIKE ? OR sender_name LIKE ? OR sender_id = ?)
             """
-            params = [clean_account, f"%{query}%"]
+            params = [clean_account, f"%{clean_query}%", f"%{clean_query}%", clean_query]
             if chat_id:
-                sql += " AND chat_id = ?"
-                params.append(str(chat_id))
+                clean_chat = str(chat_id).strip()
+                clean_u = clean_chat.lstrip("@").lower()
+                sql += """ AND (
+                    chat_id = ?
+                    OR chat_id IN (SELECT chat_id FROM telegram_chats WHERE LOWER(username) = ?)
+                )"""
+                params.extend([clean_chat, clean_u])
 
             sql += " ORDER BY id DESC LIMIT ?"
             params.append(limit)
@@ -320,7 +340,9 @@ def attach_realtime_listener(client: TelegramClient, account: str = "default"):
             except Exception:
                 sender_name = "Me" if msg.out else "Unknown"
 
-            # Safely get chat title
+            # Safely get chat title and username
+            chat_username = None
+            chat_type = None
             try:
                 chat = await event.get_chat()
                 chat_title = (
@@ -328,6 +350,8 @@ def attach_realtime_listener(client: TelegramClient, account: str = "default"):
                     or getattr(chat, "first_name", None)
                     or getattr(chat, "username", chat_id)
                 )
+                chat_username = getattr(chat, "username", None)
+                chat_type = "user" if getattr(event, "is_private", False) else ("channel" if getattr(event, "is_channel", False) else "group")
             except Exception:
                 chat_title = str(chat_id)
 
@@ -350,6 +374,8 @@ def attach_realtime_listener(client: TelegramClient, account: str = "default"):
                 topic_id=topic_id,
                 media_type=media_type,
                 chat_title=chat_title,
+                chat_username=chat_username,
+                chat_type=chat_type,
                 account=account_key,
             )
             logger.info("💾 Auto-saved Telegram message %d from chat %s (%s) into SQLite", msg.id, chat_title, "outgoing" if msg.out else "incoming")
