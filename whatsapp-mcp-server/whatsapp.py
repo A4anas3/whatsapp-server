@@ -876,11 +876,16 @@ def send_file(recipient: str, media_path: str, caption: str = "") -> Tuple[bool,
         
         if not os.path.isfile(media_path):
             return False, f"Media file not found: {media_path}"
+
+        import base64
+        with open(media_path, "rb") as f:
+            b64 = base64.b64encode(f.read()).decode("utf-8")
         
         url = f"{WHATSAPP_API_BASE_URL}/send"
         payload = {
             "recipient": recipient,
-            "media_path": media_path,
+            "media_base64": b64,
+            "media_filename": os.path.basename(media_path),
             "message": caption
         }
         
