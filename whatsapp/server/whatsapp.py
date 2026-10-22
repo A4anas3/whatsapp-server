@@ -12,11 +12,26 @@ import audio
 from dotenv import load_dotenv
 
 # Load environment configuration from whatsapp-server and root .env
-load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '.env'))
 load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '.env'))
+load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', '.env'))
 
-MESSAGES_DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'whatsapp-bridge', 'store', 'messages.db')
-WHATSAPP_BRIDGE_URL = (os.getenv("WHATSAPP_BRIDGE_URL") or "http://localhost:8080").rstrip("/")
+MESSAGES_DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'bridge', 'store', 'messages.db')
+# ── Credential priority: SQLite config_store → .env → hardcoded default ──────
+try:
+    import config_store as _cfg_store
+    _BRIDGE_URL_DB = _cfg_store.get_bridge_url(
+        env_fallback=os.getenv("WHATSAPP_BRIDGE_URL"),
+        default="http://localhost:8080"
+    )
+    # Seed GROQ keys from SQLite into env so groq_transcriber pool picks them up
+    _groq_keys = _cfg_store.get_groq_keys()
+    if _groq_keys and not os.getenv("GROQ_API_KEY"):
+        os.environ["GROQ_API_KEY"] = _groq_keys[0]
+        os.environ["GROQ_API_KEYS"] = ",".join(_groq_keys)
+except Exception:
+    _BRIDGE_URL_DB = None
+
+WHATSAPP_BRIDGE_URL = (_BRIDGE_URL_DB or os.getenv("WHATSAPP_BRIDGE_URL") or "http://localhost:8080").rstrip("/")
 WHATSAPP_API_BASE_URL = (os.getenv("WHATSAPP_API_BASE_URL") or f"{WHATSAPP_BRIDGE_URL}/api").rstrip("/")
 
 @dataclass

@@ -1,10 +1,10 @@
 FROM golang:bookworm AS builder
 
 WORKDIR /build
-COPY whatsapp-bridge/go.mod whatsapp-bridge/go.sum ./
+COPY whatsapp/bridge/go.mod whatsapp/bridge/go.sum ./
 RUN go mod download
 
-COPY whatsapp-bridge/ ./
+COPY whatsapp/bridge/ ./
 RUN CGO_ENABLED=1 go build -o /app/whatsapp-bridge main.go
 
 FROM python:3.11-slim-bookworm
@@ -17,7 +17,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 COPY --from=builder /app/whatsapp-bridge /app/whatsapp-bridge
-COPY whatsapp-mcp-server/ /app/whatsapp-mcp-server/
+COPY whatsapp/server/ /app/whatsapp/server/
 COPY telegram-mcp-server/ /app/telegram-mcp-server/
 COPY unified_mcp.py /app/unified_mcp.py
 

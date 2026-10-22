@@ -9,7 +9,7 @@ import sys
 import importlib.util
 
 # Ensure sub-server paths are in sys.path
-wa_dir = os.path.join(os.path.dirname(__file__), "whatsapp-mcp-server")
+wa_dir = os.path.join(os.path.dirname(__file__), "whatsapp", "server")
 tg_dir = os.path.join(os.path.dirname(__file__), "telegram-mcp-server")
 
 if wa_dir not in sys.path:

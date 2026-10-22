@@ -19,14 +19,14 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version: '1.24'
-          cache-dependency-path: whatsapp-bridge/go.sum
+          cache-dependency-path: whatsapp/bridge/go.sum
 
       - name: Install SQLite3 development headers
         run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
 
       - name: Verify Go WhatsApp Bridge Build
         run: |
-          cd whatsapp-bridge
+          cd whatsapp/bridge
           CGO_ENABLED=1 go build -v -o /dev/null main.go
 
       - name: Setup Python
@@ -36,7 +36,7 @@ jobs:
 
       - name: Validate WhatsApp MCP Python Syntax
         run: |
-          cd whatsapp-mcp-server
+          cd whatsapp/server
           python -m py_compile whatsapp.py main.py audio.py
 
       - name: Validate Telegram MCP Python Syntax
