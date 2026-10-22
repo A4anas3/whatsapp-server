@@ -22,3 +22,6 @@ bin/
 .DS_Store
 Thumbs.db
 *.log
+
+# Nested local projects
+telegram-agent/
