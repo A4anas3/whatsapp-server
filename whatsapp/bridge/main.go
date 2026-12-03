@@ -10,19 +10,19 @@ import (
 	"math"
 	"math/rand"
 	"net/http"
-	"net/url"
-	"sync"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"reflect"
-	"strings"
 	"strconv"
+	"strings"
+	"sync"
 	"syscall"
 	"time"
 
 	_ "github.com/mattn/go-sqlite3"
 	"github.com/mdp/qrterminal"
+	"rsc.io/qr"
 
 	"bytes"
 
@@ -34,7 +34,6 @@ import (
 	waLog "go.mau.fi/whatsmeow/util/log"
 	"google.golang.org/protobuf/proto"
 )
-
 
 var (
 	webhookURL   string
@@ -258,6 +257,14 @@ type SendMessageRequest struct {
 	ReplyToSender string   `json:"reply_to_sender,omitempty"`
 	ReplyToText   string   `json:"reply_to_text,omitempty"`
 	Mentions      []string `json:"mentions,omitempty"`
+	Forwarded     bool     `json:"forwarded,omitempty"`
+}
+
+// ForwardMessageRequest represents the request body for forwarding a stored message
+type ForwardMessageRequest struct {
+	SourceChatJID string `json:"source_chat_jid"`
+	MessageID     string `json:"message_id"`
+	TargetJID     string `json:"target_jid"`
 }
 
 type ReactRequest struct {
@@ -347,6 +354,15 @@ func sendWhatsAppMessage(client *whatsmeow.Client, messageStore *MessageStore, r
 			}
 			contextInfo.MentionedJID = cleanMentions
 		}
+	}
+
+	// Mark as forwarded when requested (receiver sees the "Forwarded" label)
+	if req.Forwarded {
+		if contextInfo == nil {
+			contextInfo = &waProto.ContextInfo{}
+		}
+		contextInfo.IsForwarded = proto.Bool(true)
+		contextInfo.ForwardingScore = proto.Uint32(1)
 	}
 
 	// Prepare media bytes if provided
@@ -552,6 +568,41 @@ func sendWhatsAppMessage(client *whatsmeow.Client, messageStore *MessageStore, r
 	return true, fmt.Sprintf("Message sent to %s", recipient)
 }
 
+// forwardStoredMessage loads a message from the store and re-sends it to the
+// target chat with the forwarded flag, like a manual forward in the app.
+// Text and media both work; the message must already be in the store.
+func forwardStoredMessage(client *whatsmeow.Client, messageStore *MessageStore, req ForwardMessageRequest) (bool, string) {
+	if !client.IsConnected() {
+		return false, "Not connected to WhatsApp"
+	}
+	var content, mediaType, filename string
+	err := messageStore.db.QueryRow(
+		"SELECT COALESCE(content, ''), COALESCE(media_type, ''), COALESCE(filename, '') FROM messages WHERE id = ? AND chat_jid = ?",
+		req.MessageID, req.SourceChatJID,
+	).Scan(&content, &mediaType, &filename)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return false, fmt.Sprintf("Message %s not found in store for chat %s", req.MessageID, req.SourceChatJID)
+		}
+		return false, fmt.Sprintf("Message not found in store: %v", err)
+	}
+	if mediaType != "" {
+		ok, _, _, localPath, err := downloadMedia(client, messageStore, req.MessageID, req.SourceChatJID)
+		if !ok {
+			return false, fmt.Sprintf("Failed to download media to forward: %v", err)
+		}
+		return sendWhatsAppMessage(client, messageStore, SendMessageRequest{
+			Recipient: req.TargetJID, Message: content, MediaPath: localPath, MediaFilename: filename, Forwarded: true,
+		})
+	}
+	if content == "" {
+		return false, "Message has no text or media to forward"
+	}
+	return sendWhatsAppMessage(client, messageStore, SendMessageRequest{
+		Recipient: req.TargetJID, Message: content, Forwarded: true,
+	})
+}
+
 // Extract media info from a message
 func extractMediaInfo(msg *waProto.Message) (mediaType string, filename string, url string, mediaKey []byte, fileSHA256 []byte, fileEncSHA256 []byte, fileLength uint64) {
 	if msg == nil {
@@ -618,17 +669,17 @@ func handleMessage(client *whatsmeow.Client, messageStore *MessageStore, msg *ev
 	// Store message in database
 	// Async webhook notification to AI Agent
 	dispatchWebhook(map[string]interface{}{
-		"id":          msg.Info.ID,
-		"chat_jid":    chatJID,
-		"chat_name":   name,
-		"sender":      sender,
-		"push_name":   msg.Info.PushName,
-		"content":     content,
-		"is_from_me":  msg.Info.IsFromMe,
-		"is_group":    msg.Info.IsGroup,
-		"media_type":  mediaType,
-		"filename":    filename,
-		"timestamp":   msg.Info.Timestamp.Format(time.RFC3339),
+		"id":         msg.Info.ID,
+		"chat_jid":   chatJID,
+		"chat_name":  name,
+		"sender":     sender,
+		"push_name":  msg.Info.PushName,
+		"content":    content,
+		"is_from_me": msg.Info.IsFromMe,
+		"is_group":   msg.Info.IsGroup,
+		"media_type": mediaType,
+		"filename":   filename,
+		"timestamp":  msg.Info.Timestamp.Format(time.RFC3339),
 	})
 
 	err = messageStore.StoreMessage(
@@ -871,83 +922,409 @@ func extractDirectPathFromURL(url string) string {
 	return "/" + pathPart
 }
 
-
 var (
-	qrCodeMu     sync.RWMutex
-	latestQRCode string
+	qrCodeMu        sync.RWMutex
+	qrStartMu       sync.Mutex
+	latestQRCode    string
+	qrPairingActive bool
+	qrStatus        = "initializing"
+	qrLastError     string
 )
+
+func setQRState(code string, active bool, status string, lastErr string) {
+	qrCodeMu.Lock()
+	defer qrCodeMu.Unlock()
+	latestQRCode = code
+	qrPairingActive = active
+	qrStatus = status
+	qrLastError = lastErr
+}
+
+func getQRState() (code string, active bool, status string, lastErr string) {
+	qrCodeMu.RLock()
+	defer qrCodeMu.RUnlock()
+	return latestQRCode, qrPairingActive, qrStatus, qrLastError
+}
+
+func encodeQRDataURL(codeText string) string {
+	if codeText == "" {
+		return ""
+	}
+	qrCode, err := qr.Encode(codeText, qr.L)
+	if err != nil {
+		return ""
+	}
+	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(qrCode.PNG())
+}
+
+// startQRPairing initiates a WhatsApp QR pairing session if the client is logged out.
+// Safe to call concurrently; guarded by qrStartMu and qrPairingActive.
+func startQRPairing(client *whatsmeow.Client, logger waLog.Logger, force bool) {
+	if client == nil {
+		return
+	}
+	qrStartMu.Lock()
+	defer qrStartMu.Unlock()
+
+	if !force && client.Store != nil && client.Store.ID != nil {
+		return
+	}
+	_, active, _, _ := getQRState()
+	if active && !force {
+		return
+	}
+
+	if client.IsConnected() {
+		client.Disconnect()
+	}
+	if force && client.Store != nil && client.Store.ID != nil {
+		if err := client.Store.Delete(context.Background()); err != nil && logger != nil {
+			logger.Warnf("Failed to clear existing device store before re-pairing: %v", err)
+		}
+	}
+
+	setQRState("", true, "waiting", "")
+
+	qrChan, err := client.GetQRChannel(context.Background())
+	if err != nil {
+		setQRState("", false, "error", err.Error())
+		if logger != nil {
+			logger.Warnf("Failed to get QR channel: %v", err)
+		}
+		return
+	}
+
+	if err := client.Connect(); err != nil {
+		setQRState("", false, "error", err.Error())
+		if logger != nil {
+			logger.Warnf("Failed to connect for QR pairing: %v", err)
+		}
+		return
+	}
+
+	go func() {
+		for evt := range qrChan {
+			switch evt.Event {
+			case "code":
+				setQRState(evt.Code, true, "qr_ready", "")
+				fmt.Println("\nScan this QR code with your WhatsApp app (or open browser at http://localhost:8080):")
+				qrterminal.GenerateHalfBlock(evt.Code, qrterminal.L, os.Stdout)
+			case "success":
+				setQRState("", false, "connected", "")
+				fmt.Println("\nSuccessfully connected and authenticated!")
+				return
+			default:
+				errMsg := ""
+				if evt.Error != nil {
+					errMsg = evt.Error.Error()
+				}
+				setQRState("", false, evt.Event, errMsg)
+				if logger != nil {
+					logger.Warnf("QR pairing ended (%s): %s", evt.Event, errMsg)
+				}
+				return
+			}
+		}
+		_, active, status, errMsg := getQRState()
+		if active {
+			setQRState("", false, status, errMsg)
+		}
+	}()
+}
+
+func buildAuthStatusPayload(client *whatsmeow.Client) map[string]interface{} {
+	connected := false
+	loggedIn := false
+	phone := ""
+	jid := ""
+	pushName := ""
+	if client != nil {
+		connected = client.IsConnected()
+		if client.Store != nil && client.Store.ID != nil {
+			loggedIn = true
+			phone = client.Store.ID.User
+			jid = client.Store.ID.String()
+			pushName = client.Store.PushName
+		}
+	}
+	qrCode, active, status, lastErr := getQRState()
+	if loggedIn && connected {
+		status = "connected"
+	} else if loggedIn && !connected {
+		status = "reconnecting"
+	} else if qrCode != "" {
+		status = "qr_ready"
+	} else if status == "" || status == "connected" {
+		status = "logged_out"
+	}
+
+	payload := map[string]interface{}{
+		"connected":         connected,
+		"logged_in":         loggedIn,
+		"phone":             phone,
+		"jid":               jid,
+		"push_name":         pushName,
+		"qr_available":      qrCode != "",
+		"qr_pairing_active": active,
+		"state":             status,
+	}
+	if lastErr != "" {
+		payload["last_error"] = lastErr
+	}
+	return payload
+}
 
 // Start a REST API server to expose the WhatsApp client functionality
 func startRESTServer(client *whatsmeow.Client, messageStore *MessageStore, port int) {
-	// Web UI & QR endpoint
+	ensureQRIfLoggedOut := func() {
+		if client == nil {
+			return
+		}
+		if client.Store != nil && client.Store.ID != nil {
+			return
+		}
+		qrCode, active, _, _ := getQRState()
+		if !active && qrCode == "" {
+			go startQRPairing(client, client.Log, false)
+		}
+	}
+
+	// Web Login UI (GET /) & QR-only view (GET /qr)
 	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" && r.URL.Path != "/qr" {
 			http.NotFound(w, r)
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		if client != nil && client.IsConnected() && client.Store.ID != nil {
-			fmt.Fprintf(w, `<!DOCTYPE html><html><head><title>WhatsApp Connected</title>
-<style>body{background:#111b21;color:#e9edef;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;}
-.card{background:#202c33;padding:40px;border-radius:12px;text-align:center;box-shadow:0 4px 20px rgba(0,0,0,0.5);max-width:400px;}
-h2{color:#00a884;margin-bottom:10px;}</style></head><body>
-<div class="card"><h2>&#10003; WhatsApp Connected!</h2><p>Your session is active and stored in the persistent volume.</p></div></body></html>`)
+		w.Header().Set("Cache-Control", "no-store")
+		ensureQRIfLoggedOut()
+
+		if r.URL.Path == "/qr" {
+			htmlQR := `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>WhatsApp QR Pairing</title>
+<noscript><meta http-equiv="refresh" content="20"></noscript>
+<style>
+  body{background:#111b21;color:#e9edef;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:16px;box-sizing:border-box;}
+  .card{background:#202c33;padding:28px;border-radius:14px;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,0.45);max-width:400px;width:100%;}
+  h2{color:#00a884;margin:0 0 12px 0;font-size:20px;}
+  ol{text-align:left;line-height:1.65;font-size:13px;color:#d1d7db;padding-left:20px;margin:0 0 16px 0;}
+  .qr-box{background:#ffffff;padding:14px;border-radius:10px;display:inline-block;margin:8px 0;}
+  .qr-box img{display:block;width:280px;height:280px;image-rendering:pixelated;}
+  .hint{color:#8696a0;font-size:12px;margin-top:10px;}
+  .btn{background:#00a884;color:#111b21;border:none;border-radius:8px;padding:9px 16px;font-weight:600;cursor:pointer;margin-top:12px;font-size:13px;}
+  .btn:hover{background:#06cf9c;}
+</style></head><body>
+<div class="card" id="qrCard"><h2>Loading WhatsApp status...</h2><p class="hint">Checking connection...</p></div>
+<script>
+async function pollQR() {
+  try {
+    const r = await fetch('/api/auth/qr', {cache:'no-store'});
+    const d = await r.json();
+    const card = document.getElementById('qrCard');
+    if (d.logged_in && d.connected) {
+      card.innerHTML = '<h2>&#10003; WhatsApp Connected</h2><p style="font-size:14px;color:#d1d7db;">' + (d.push_name ? d.push_name + ' &middot; ' : '') + (d.phone || 'Account linked') + '</p><p class="hint">Session active and persisted.</p>';
+      return;
+    }
+    if (d.logged_in && !d.connected) {
+      card.innerHTML = '<h2 style="color:#ffb400;">Reconnecting...</h2><p style="font-size:13px;color:#d1d7db;">Session found for ' + (d.phone || 'account') + '. Re-establishing connection...</p>';
+      return;
+    }
+    if (d.has_qr && d.qr_data_url) {
+      card.innerHTML = '<h2>Pair WhatsApp</h2><ol><li>Open WhatsApp on your phone</li><li>Tap <b>Menu</b> or <b>Settings</b> &rarr; <b>Linked Devices</b></li><li>Tap <b>Link a Device</b> and scan this QR code</li></ol><div class="qr-box"><img src="' + d.qr_data_url + '" alt="WhatsApp QR Code"></div><p class="hint">Auto-refreshing live QR until login succeeds...</p>';
+      return;
+    }
+    card.innerHTML = '<h2>Preparing QR Code...</h2><p class="hint">State: ' + (d.state || 'waiting') + (d.last_error ? ' (' + d.last_error + ')' : '') + '</p><button class="btn" onclick="relogin()">Generate Fresh QR</button>';
+  } catch (e) {}
+}
+async function relogin() {
+  await fetch('/api/auth/relogin', {method:'POST'});
+  pollQR();
+}
+pollQR();
+setInterval(pollQR, 2500);
+</script></body></html>`
+			w.Write([]byte(htmlQR))
 			return
 		}
 
-		qrCodeMu.RLock()
-		qr := latestQRCode
-		qrCodeMu.RUnlock()
+		htmlMain := `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>WhatsApp Bridge — Login &amp; Connection Status</title>
+<style>
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+  body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#0b141a;color:#e9edef;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;}
+  .container{width:100%;max-width:520px;background:#111b21;border:1px solid #222e35;border-radius:16px;padding:28px;box-shadow:0 16px 48px rgba(0,0,0,0.5);}
+  .header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px;flex-wrap:wrap;}
+  .title-wrap h1{font-size:20px;font-weight:700;color:#25d366;}
+  .title-wrap p{font-size:12px;color:#8696a0;margin-top:3px;}
+  .badge{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;font-size:12px;font-weight:600;}
+  .dot{width:8px;height:8px;border-radius:50%;}
+  .badge-ok{background:rgba(37,211,102,0.14);color:#25d366;border:1px solid rgba(37,211,102,0.3);}
+  .badge-ok .dot{background:#25d366;}
+  .badge-warn{background:rgba(255,180,0,0.14);color:#ffb400;border:1px solid rgba(255,180,0,0.3);}
+  .badge-warn .dot{background:#ffb400;}
+  .badge-err{background:rgba(255,92,114,0.14);color:#ff5c72;border:1px solid rgba(255,92,114,0.3);}
+  .badge-err .dot{background:#ff5c72;}
+  .panel{background:#202c33;border:1px solid #2a3942;border-radius:12px;padding:22px;}
+  .meta-row{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #2a3942;font-size:13px;}
+  .meta-row:last-child{border-bottom:none;}
+  .meta-k{color:#8696a0;}
+  .meta-v{color:#e9edef;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;word-break:break-all;text-align:right;}
+  .qr-section{text-align:center;}
+  .steps{text-align:left;font-size:13px;line-height:1.7;color:#d1d7db;padding-left:20px;margin-bottom:16px;}
+  .qr-box{background:#ffffff;padding:14px;border-radius:12px;display:inline-block;margin:8px 0 12px 0;}
+  .qr-box img{display:block;width:280px;height:280px;image-rendering:pixelated;}
+  .actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:12px;}
+  .btn{border:none;border-radius:8px;padding:10px 16px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;}
+  .btn-primary{background:#25d366;color:#0b141a;}
+  .btn-primary:hover{background:#20bd5a;}
+  .btn-ghost{background:transparent;color:#d1d7db;border:1px solid #374854;}
+  .btn-ghost:hover{background:#2a3942;}
+  .note{font-size:12px;color:#8696a0;margin-top:12px;text-align:center;}
+</style></head><body>
+<div class="container">
+  <div class="header">
+    <div class="title-wrap">
+      <h1>WhatsApp Bridge</h1>
+      <p>Connection status &amp; QR re-login</p>
+    </div>
+    <div id="statusBadge"><span class="badge badge-warn"><span class="dot"></span>Checking...</span></div>
+  </div>
+  <div class="panel" id="mainPanel">
+    <p style="font-size:13px;color:#8696a0;text-align:center;">Loading WhatsApp connection status...</p>
+  </div>
+  <p class="note">Polls <code>/api/auth/status</code> &amp; refreshes QR automatically until login succeeds.</p>
+</div>
+<script>
+let lastQR = '';
+async function refreshState() {
+  try {
+    const r = await fetch('/api/auth/qr', {cache:'no-store'});
+    const d = await r.json();
+    const badge = document.getElementById('statusBadge');
+    const panel = document.getElementById('mainPanel');
 
-		if qr == "" {
-			fmt.Fprintf(w, `<!DOCTYPE html><html><head><title>WhatsApp Server</title><meta http-equiv="refresh" content="3">
-<style>body{background:#111b21;color:#e9edef;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;}
-.card{background:#202c33;padding:40px;border-radius:12px;text-align:center;box-shadow:0 4px 20px rgba(0,0,0,0.5);max-width:400px;}</style></head><body>
-<div class="card"><h2>Connecting to WhatsApp...</h2><p>Please wait while the server fetches a QR code.</p></div></body></html>`)
-			return
-		}
+    if (d.logged_in && d.connected) {
+      lastQR = '';
+      badge.innerHTML = '<span class="badge badge-ok"><span class="dot"></span>Connected &amp; Logged In</span>';
+      panel.innerHTML =
+        '<div class="meta-row"><span class="meta-k">Account</span><span class="meta-v">' + escapeHtml(d.push_name || 'WhatsApp Account') + '</span></div>' +
+        '<div class="meta-row"><span class="meta-k">Phone</span><span class="meta-v">' + escapeHtml(d.phone || '—') + '</span></div>' +
+        '<div class="meta-row"><span class="meta-k">JID</span><span class="meta-v">' + escapeHtml(d.jid || '—') + '</span></div>' +
+        '<div class="meta-row"><span class="meta-k">Session</span><span class="meta-v" style="color:#25d366;">Active (store/whatsapp.db)</span></div>';
+      return;
+    }
 
-		imgURL := "https://api.qrserver.com/v1/create-qr-code/?size=320x320&data=" + url.QueryEscape(qr)
-		htmlContent := `<!DOCTYPE html><html><head><title>WhatsApp QR Pairing</title><meta http-equiv="refresh" content="25">
-<style>body{background:#111b21;color:#e9edef;font-family:sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;}
-.card{background:#202c33;padding:30px;border-radius:12px;text-align:center;box-shadow:0 4px 20px rgba(0,0,0,0.5);max-width:420px;}
-img{background:white;padding:12px;border-radius:8px;margin:15px 0;}
-h2{color:#00a884;margin-top:0;}ol{text-align:left;line-height:1.6;font-size:14px;color:#d1d7db;padding-left:20px;}</style></head><body>
-<div class="card">
-<h2>Pair WhatsApp</h2>
-<ol>
-<li>Open WhatsApp on your phone</li>
-<li>Tap <b>Menu</b> or <b>Settings</b> &rarr; <b>Linked Devices</b></li>
-<li>Tap <b>Link a Device</b> and point your phone at this screen:</li>
-</ol>
-<img src="` + imgURL + `" width="320" height="320" alt="QR Code" />
-<p style="color:#8696a0;font-size:12px;">Auto-refreshes every 25 seconds</p>
-</div></body></html>`
-		w.Write([]byte(htmlContent))
+    if (d.logged_in && !d.connected) {
+      lastQR = '';
+      badge.innerHTML = '<span class="badge badge-warn"><span class="dot"></span>Reconnecting</span>';
+      panel.innerHTML =
+        '<p style="font-size:14px;margin-bottom:10px;color:#ffb400;font-weight:600;">Session exists — reconnecting to WhatsApp...</p>' +
+        '<div class="meta-row"><span class="meta-k">Phone</span><span class="meta-v">' + escapeHtml(d.phone || '—') + '</span></div>' +
+        '<div class="meta-row"><span class="meta-k">JID</span><span class="meta-v">' + escapeHtml(d.jid || '—') + '</span></div>';
+      return;
+    }
+
+    badge.innerHTML = '<span class="badge badge-err"><span class="dot"></span>Logged Out — Scan QR</span>';
+    if (d.has_qr && d.qr_data_url) {
+      if (lastQR !== d.qr_code) {
+        lastQR = d.qr_code;
+        panel.innerHTML =
+          '<div class="qr-section">' +
+            '<ol class="steps">' +
+              '<li>Open <strong>WhatsApp</strong> on your phone</li>' +
+              '<li>Go to <strong>Settings &rarr; Linked Devices</strong></li>' +
+              '<li>Tap <strong>Link a Device</strong> and scan this QR code</li>' +
+            '</ol>' +
+            '<div class="qr-box"><img src="' + d.qr_data_url + '" alt="WhatsApp QR Code"></div>' +
+            '<p style="font-size:12px;color:#8696a0;">QR refreshes automatically when rotated until login succeeds.</p>' +
+            '<div class="actions"><button class="btn btn-ghost" onclick="triggerRelogin()">Generate Fresh QR</button></div>' +
+          '</div>';
+      }
+    } else {
+      lastQR = '';
+      panel.innerHTML =
+        '<div class="qr-section">' +
+          '<p style="font-size:14px;color:#e9edef;margin-bottom:8px;">Waiting for fresh QR code from WhatsApp...</p>' +
+          '<p style="font-size:12px;color:#8696a0;margin-bottom:12px;">State: ' + escapeHtml(d.state || 'waiting') + (d.last_error ? ' &mdash; ' + escapeHtml(d.last_error) : '') + '</p>' +
+          '<div class="actions"><button class="btn btn-primary" onclick="triggerRelogin()">Generate Fresh QR</button></div>' +
+        '</div>';
+    }
+  } catch (e) {
+    document.getElementById('statusBadge').innerHTML = '<span class="badge badge-err"><span class="dot"></span>Bridge Unreachable</span>';
+  }
+}
+
+async function triggerRelogin() {
+  lastQR = '';
+  await fetch('/api/auth/relogin', {method:'POST'});
+  setTimeout(refreshState, 600);
+}
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+}
+
+refreshState();
+setInterval(refreshState, 2500);
+</script></body></html>`
+		w.Write([]byte(htmlMain))
 	})
 
 	http.HandleFunc("/api/auth/status", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		connected := false
-		loggedIn := false
-		phone := ""
-		jid := ""
-		pushName := ""
-		if client != nil {
-			connected = client.IsConnected()
-			if client.Store != nil && client.Store.ID != nil {
-				loggedIn = true
-				phone = client.Store.ID.User
-				jid = client.Store.ID.String()
-				pushName = client.Store.PushName
-			}
+		w.Header().Set("Cache-Control", "no-store")
+		json.NewEncoder(w).Encode(buildAuthStatusPayload(client))
+	})
+
+	http.HandleFunc("/api/auth/qr", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		ensureQRIfLoggedOut()
+		payload := buildAuthStatusPayload(client)
+		qrCode, _, _, _ := getQRState()
+		payload["has_qr"] = qrCode != ""
+		payload["qr_code"] = qrCode
+		payload["qr_data_url"] = encodeQRDataURL(qrCode)
+		json.NewEncoder(w).Encode(payload)
+	})
+
+	http.HandleFunc("/api/auth/qr.png", func(w http.ResponseWriter, r *http.Request) {
+		ensureQRIfLoggedOut()
+		qrCode, _, _, _ := getQRState()
+		if qrCode == "" {
+			http.Error(w, "No active QR code", http.StatusNotFound)
+			return
 		}
+		code, err := qr.Encode(qrCode, qr.L)
+		if err != nil {
+			http.Error(w, fmt.Sprintf("Failed to encode QR: %v", err), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Write(code.PNG())
+	})
+
+	http.HandleFunc("/api/auth/relogin", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		force := r.URL.Query().Get("force") == "true"
+		if client != nil && client.Store != nil && client.Store.ID != nil && !force {
+			w.WriteHeader(http.StatusConflict)
+			json.NewEncoder(w).Encode(map[string]interface{}{
+				"success":   false,
+				"logged_in": true,
+				"message":   "Already logged in",
+			})
+			return
+		}
+		go startQRPairing(client, client.Log, force)
 		json.NewEncoder(w).Encode(map[string]interface{}{
-			"connected": connected,
-			"logged_in": loggedIn,
-			"phone":     phone,
-			"jid":       jid,
-			"push_name": pushName,
+			"success": true,
+			"message": "QR pairing started",
 		})
 	})
 
@@ -1175,7 +1552,7 @@ h2{color:#00a884;margin-top:0;}ol{text-align:left;line-height:1.6;font-size:14px
 	})
 
 	// Start the server
-	
+
 	// Handler for listing chats and groups
 	http.HandleFunc("/api/chats", func(w http.ResponseWriter, r *http.Request) {
 		chatType := r.URL.Query().Get("type")
@@ -1324,7 +1701,6 @@ h2{color:#00a884;margin-top:0;}ol{text-align:left;line-height:1.6;font-size:14px
 		})
 	})
 
-	
 	// Handler for Chat Presence ("typing...", "recording audio...", "paused")
 	type PresenceReq struct {
 		ChatJID string `json:"chat_jid"`
@@ -1504,7 +1880,6 @@ h2{color:#00a884;margin-top:0;}ol{text-align:left;line-height:1.6;font-size:14px
 		})
 	})
 
-
 	// Handler for Creating a WhatsApp Group or Community
 	type CreateGroupReq struct {
 		Name         string   `json:"name"`
@@ -1659,10 +2034,10 @@ h2{color:#00a884;margin-top:0;}ol{text-align:left;line-height:1.6;font-size:14px
 		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]interface{}{
-			"success":      true,
-			"group_jid":    groupJIDStr,
-			"action":       req.Action,
-			"results":      res,
+			"success":   true,
+			"group_jid": groupJIDStr,
+			"action":    req.Action,
+			"results":   res,
 		})
 	})
 
@@ -1861,6 +2236,38 @@ h2{color:#00a884;margin-top:0;}ol{text-align:left;line-height:1.6;font-size:14px
 			"timestamp":  resp.Timestamp,
 		})
 	})
+
+	// Handler for forwarding a stored message to another chat, group, or channel
+	forwardHandler := func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		var req ForwardMessageRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "Invalid request format", http.StatusBadRequest)
+			return
+		}
+		if req.SourceChatJID == "" || req.MessageID == "" || req.TargetJID == "" {
+			http.Error(w, "source_chat_jid, message_id and target_jid are required", http.StatusBadRequest)
+			return
+		}
+		success, message := forwardStoredMessage(client, messageStore, req)
+		w.Header().Set("Content-Type", "application/json")
+		if !success {
+			if strings.Contains(message, "not found") {
+				w.WriteHeader(http.StatusNotFound)
+			} else {
+				w.WriteHeader(http.StatusInternalServerError)
+			}
+		}
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"success": success,
+			"message": message,
+		})
+	}
+	http.HandleFunc("/api/message/forward", forwardHandler)
+	http.HandleFunc("/message/forward", forwardHandler)
 
 	// Handler for Blocking / Unblocking a contact
 	type BlockUserReq struct {
@@ -2087,8 +2494,14 @@ func main() {
 	}
 	defer messageStore.Close()
 
-	// Start REST API server immediately so port 8080 and web UI are accessible
-	startRESTServer(client, messageStore, 8080)
+	// Start REST API server immediately so port 8080 (or PORT env) and web UI are accessible
+	port := 8080
+	if pStr := os.Getenv("PORT"); pStr != "" {
+		if p, err := strconv.Atoi(pStr); err == nil && p > 0 {
+			port = p
+		}
+	}
+	startRESTServer(client, messageStore, port)
 
 	// Setup event handling for messages and history sync
 	client.AddEventHandler(func(evt interface{}) {
@@ -2132,50 +2545,28 @@ func main() {
 			handleHistorySync(client, messageStore, v, logger)
 
 		case *events.Connected:
+			setQRState("", false, "connected", "")
 			logger.Infof("Connected to WhatsApp")
 
 		case *events.LoggedOut:
-			logger.Warnf("Device logged out, please scan QR code to log in again")
+			logger.Warnf("Device logged out (%s), starting fresh QR pairing to allow re-login", v.Reason.String())
+			setQRState("", false, "logged_out", v.Reason.String())
+			go func() {
+				time.Sleep(500 * time.Millisecond)
+				startQRPairing(client, logger, true)
+			}()
 		}
 	})
-
-	// Create channel to track connection success
-	connected := make(chan bool, 1)
 
 	// Connect to WhatsApp
 	if client.Store.ID == nil {
 		// No ID stored, this is a new client, need to pair with phone
-		qrChan, _ := client.GetQRChannel(context.Background())
-		err = client.Connect()
-		if err != nil {
-			fmt.Printf("Failed to connect: %v", err)
-		} else {
-			go func() {
-				for evt := range qrChan {
-					if evt.Event == "code" {
-						qrCodeMu.Lock()
-						latestQRCode = evt.Code
-						qrCodeMu.Unlock()
-						fmt.Println("\nScan this QR code with your WhatsApp app (or open browser at http://<tailscale-ip>:8080):")
-						qrterminal.GenerateHalfBlock(evt.Code, qrterminal.L, os.Stdout)
-					} else if evt.Event == "success" {
-						qrCodeMu.Lock()
-						latestQRCode = ""
-						qrCodeMu.Unlock()
-						fmt.Println("\nSuccessfully connected and authenticated!")
-						connected <- true
-						break
-					}
-				}
-			}()
-		}
+		startQRPairing(client, logger, false)
 	} else {
 		// Already logged in, just connect
 		err = client.Connect()
 		if err != nil {
 			fmt.Printf("Failed to connect: %v", err)
-		} else {
-			connected <- true
 		}
 	}
 
@@ -2189,7 +2580,7 @@ func main() {
 
 	fmt.Println("\n✓ Connected to WhatsApp! Type 'help' for commands.")
 
-// REST API server already running
+	// REST API server already running
 
 	// Create a channel to keep the main goroutine alive
 	exitChan := make(chan os.Signal, 1)

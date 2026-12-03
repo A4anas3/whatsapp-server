@@ -1228,6 +1228,28 @@ def delete_message(chat_jid: str, message_id: str, sender_jid: Optional[str] = N
         return {"success": False, "error": str(e)}
 
 
+def forward_message(source_chat_jid: str, message_id: str, target_jid: str) -> Dict[str, Any]:
+    """Forward a stored WhatsApp message to another chat, group, or channel.
+
+    Manual forward, like Telegram's forward: the message is re-sent to the
+    target with WhatsApp's "Forwarded" label. Text and media both work.
+    The message must already be in the bridge store (see list_messages).
+    """
+    try:
+        url = f"{WHATSAPP_API_BASE_URL}/message/forward"
+        payload = {
+            "source_chat_jid": source_chat_jid.strip(),
+            "message_id": message_id.strip(),
+            "target_jid": target_jid.strip(),
+        }
+        resp = requests.post(url, json=payload, timeout=60)
+        if resp.status_code == 200:
+            return resp.json()
+        return {"success": False, "error": f"HTTP {resp.status_code} - {resp.text}"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
 def block_contact(jid: str, action: str = "block") -> Dict[str, Any]:
     """Block or unblock a WhatsApp contact."""
     try:
