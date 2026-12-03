@@ -31,6 +31,7 @@ from whatsapp import (
     update_group_participants as _wa_update_group_participants,
     extract_group_contacts as _wa_extract_group_contacts,
     delete_message as _wa_delete_message,
+    forward_message as _wa_forward_message,
     block_contact as _wa_block_contact,
     ban_and_clean_spammer as _wa_ban_and_clean_spammer,
     react_to_message as _wa_react_to_message,
@@ -62,24 +63,27 @@ def whatsapp_send_message(
     delay_seconds: float = 2.0
 ) -> Dict[str, Any]:
     """
-    Unified WhatsApp messaging tool: send text, media files with captions, native voice notes, status stories, or bulk broadcasts.
+    Unified WhatsApp messaging tool: send text, local media files with captions, native voice notes, status stories, or bulk broadcasts.
 
     WHEN TO USE:
-    - Messaging candidates or students directly on WhatsApp using their phone number or JID.
-    - Sending batch announcements, study materials, or meeting reminders into WhatsApp groups.
-    - Posting WhatsApp Status stories (set recipient='status').
-    - Sending broadcast messages to multiple phone numbers with jitter delay.
+    - Messaging contacts directly on WhatsApp using their phone number or JID.
+    - Sending announcements, files, or reminders to WhatsApp groups (`@g.us`) or owned channels (`@newsletter`).
+    - Posting WhatsApp Status stories (set recipient='status' or 'story').
+    - Sending a message or file to multiple recipients sequentially with a delay.
 
     ARGUMENTS:
-    - recipient / target (str or list, required): Single phone number ('+919876543210' or '919876543210'), group JID ('123...@g.us'), channel JID ('123...@newsletter'), 'status' (to post to WhatsApp Stories), OR list of phone numbers.
-    - message / text (str, required): Text message body or media caption.
-    - media_path / media_url (str, optional): Filesystem path or URL to an image, PDF, audio, or video file.
-    - is_voice_note (bool, optional): Set True to send audio formatted as a native WhatsApp push-to-talk voice note with waveform audio.
-    - typing_delay (int, optional): Seconds of live typing presence to simulate before sending.
-    - delay_seconds (float, optional): Anti-ban jitter delay between recipients when sending in bulk.
+    - recipient (str or list, optional): Phone number ('919876543210'), user JID ('919876543210@s.whatsapp.net'), group JID ('123...@g.us'), channel JID ('123...@newsletter'), 'status'/'story' for WhatsApp Status, or a list / comma-separated string of recipients for bulk sending. Either `recipient` or `target` must be provided.
+    - target (str or list, optional): Alias for `recipient` used when `recipient` is omitted.
+    - message (str, optional): Text message body or media caption (default: "").
+    - text (str, optional): Alias for `message` used when `message` is empty.
+    - media_path (str, optional): Local filesystem path to an image, PDF, audio, or video file to attach.
+    - media_url (str, optional): Alias for `media_path` (must also be a local filesystem path accessible to the server; remote HTTP URLs are not fetched).
+    - is_voice_note (bool, optional): When True and a local audio file is provided for a single recipient, converts to OGG Opus (via ffmpeg if needed) and sends as a push-to-talk voice note (default: False).
+    - typing_delay (int, optional): Seconds of simulated 'typing...' presence before sending a single text-only message (default: 0; ignored for media, voice notes, status, and bulk).
+    - delay_seconds (float, optional): Seconds to sleep between recipients during bulk sends (default: 2.0).
 
     RETURNS:
-    JSON dictionary with success status and delivery confirmation.
+    Dictionary with `success` (bool) and `message` (str) for single sends; adds `target: "status"` for status posts; or returns bulk summary (`success`, `total`, `sent`, `failed`, `dispatches`, `errors`) when multiple recipients are provided.
     """
     dest = recipient if recipient is not None else target
     if dest is None:
@@ -114,19 +118,19 @@ def whatsapp_send_file(
     caption: str = ""
 ) -> Dict[str, Any]:
     """
-    Send a document, image, PDF, audio, or video file to a WhatsApp chat or group.
+    Send a local document, image, PDF, audio, or video file to a WhatsApp chat, group, or channel.
 
     WHEN TO USE:
-    - Sharing mock test PDFs, study material, schedule sheets, or feedback documents with candidates.
-    - Uploading infographics or screenshots into candidate groups.
+    - Sharing PDFs, images, audio, video, or documents from the local filesystem to a WhatsApp recipient.
+    - Uploading images or documents into groups or owned channels.
 
     ARGUMENTS:
-    - recipient (str, required): Target phone number (+91...), user JID, or group JID (...@g.us).
-    - file_path (str, required): Filesystem path to the file to send.
-    - caption (str, optional): Text caption accompanying the file.
+    - recipient (str, required): Target phone number ('919876543210'), user JID ('...@s.whatsapp.net'), group JID ('...@g.us'), or channel JID ('...@newsletter').
+    - file_path (str, required): Local filesystem path to the file to upload and send.
+    - caption (str, optional): Text caption accompanying the file (default: "").
 
     RETURNS:
-    JSON dictionary confirming file dispatch.
+    Dictionary with `success` (bool) and `message` (str) confirming dispatch or describing the error.
     """
     ok, msg = _wa_send_file(recipient, file_path, caption=caption)
     return {"success": ok, "message": msg}
@@ -138,23 +142,18 @@ def whatsapp_download_media(
     chat_jid: str
 ) -> Dict[str, Any]:
     """
-    Download a photo, video, voice note, PDF document, or audio attachment from a WhatsApp message to local disk.
+    Download a photo, video, voice note, audio, or document attachment from a stored WhatsApp message to disk on the bridge host.
 
     WHEN TO USE:
-    - Downloading student handwritten answer sheets, homework images, or PPDT story sheets sent via WhatsApp.
-    - Saving candidate voice notes for speech evaluation or Groq Whisper transcription.
-    - Extracting documents sent into WhatsApp groups.
+    - Saving received images, videos, voice notes, or documents for inspection or processing.
+    - Retrieving audio files before transcription.
 
     ARGUMENTS:
-    - message_id (str, required): WhatsApp message ID containing the media.
-    - chat_jid (str, required): Chat JID (e.g. '919876543210@s.whatsapp.net' or '120363...@g.us') where the message was sent.
+    - message_id (str, required): WhatsApp message ID containing the media (as shown by `whatsapp_list_messages`).
+    - chat_jid (str, required): Chat JID (e.g. '919876543210@s.whatsapp.net', '120363...@g.us', or '120363...@newsletter') where the message was received.
 
     RETURNS:
-    JSON dictionary with:
-    - success (bool): True if downloaded.
-    - file_path (str): Absolute filesystem path to the downloaded media file.
-    - message_id (str): Message ID.
-    - chat_jid (str): Chat JID.
+    Dictionary with `success` (bool), `file_path` (str or None: absolute path on the bridge host if downloaded), `message_id` (str), and `chat_jid` (str).
     """
     path = _wa_download_media(message_id, chat_jid)
     return {
@@ -175,18 +174,47 @@ def whatsapp_delete_message(
     Revoke / delete a WhatsApp message for everyone in a chat or group.
 
     WHEN TO USE:
-    - Moderating groups: deleting spam, offensive messages, or unauthorized links.
-    - Retracting accidentally sent announcements or messages.
+    - Moderating groups: deleting spam, offensive messages, or unauthorized links (requires group admin for other users' messages).
+    - Retracting your own previously sent messages.
 
     ARGUMENTS:
     - chat_jid (str, required): Chat or group JID where the message is located.
-    - message_id (str, required): The ID of the message to revoke.
-    - sender_jid (str, optional): If deleting another user's message in a group as admin, their sender JID.
+    - message_id (str, required): ID of the message to revoke.
+    - sender_jid (str, optional): Sender JID when deleting another participant's message in a group as an admin.
 
     RETURNS:
-    JSON dictionary confirming message deletion.
+    Dictionary with `success` (bool), `chat_jid` (str), `message_id` (str), and `timestamp` on success, or `success: False` and `error` (str) on failure.
     """
     return _wa_delete_message(chat_jid, message_id, sender_jid)
+
+
+@mcp.tool()
+def whatsapp_forward_message(
+    source_chat_jid: str,
+    message_id: str,
+    target_jid: str
+) -> Dict[str, Any]:
+    """
+    Manually forward a stored WhatsApp message (text or media) from any chat to any other chat, group, or channel with WhatsApp's "Forwarded" label.
+
+    Manual forward only: the user decides each forward explicitly — nothing is ever forwarded automatically.
+    The source message must already exist in the bridge's local SQLite message store (visible via `whatsapp_list_messages`).
+
+    WHEN TO USE:
+    - Forwarding a WhatsApp Channel (`@newsletter`) post into a WhatsApp group (`@g.us`) when requested by the user.
+    - Forwarding a stored text or media message from any source chat (channel, group, or DM) to any target (group, DM, or channel).
+
+    ARGUMENTS:
+    - source_chat_jid (str, required): JID of the source chat holding the stored message (e.g. '120363000000000000@newsletter' for a channel, '123...@g.us' for a group, or '919876543210@s.whatsapp.net' for a DM).
+    - message_id (str, required): ID of the stored message to forward, as returned by `whatsapp_list_messages`.
+    - target_jid (str, required): Destination chat JID or phone number (e.g. '120363000000000000@g.us' for a group, '919876543210' or '919876543210@s.whatsapp.net' for a DM, or '123...@newsletter' for a channel).
+
+    RETURNS:
+    Dictionary with `success` (bool) and `message` (str) on success, or `success: False` and `error` (str) if the message is not in the store or dispatch fails.
+    """
+    if not source_chat_jid or not message_id or not target_jid:
+        return {"success": False, "error": "source_chat_jid, message_id and target_jid are required"}
+    return _wa_forward_message(source_chat_jid, message_id, target_jid)
 
 
 @mcp.tool()
@@ -196,19 +224,19 @@ def whatsapp_react_to_message(
     emoji: str = "👍"
 ) -> Dict[str, Any]:
     """
-    Add or remove an emoji reaction on a WhatsApp message.
+    Add or remove an emoji reaction on a WhatsApp message in a DM, group, or channel.
 
     WHEN TO USE:
-    - Acknowledging candidate answers or queries (e.g. '👍', '❤️', '🔥', '👏', '✅').
-    - Clearing a reaction by passing emoji="".
+    - Acknowledging messages with an emoji reaction (e.g. '👍', '❤️', '🔥', '👏', '✅').
+    - Removing a previously sent reaction by passing `emoji=""`.
 
     ARGUMENTS:
-    - chat_jid (str, required): Chat or group JID.
-    - message_id (str, required): Message ID.
-    - emoji (str, optional): Emoji character (default: '👍'). Pass "" to remove reaction.
+    - chat_jid (str, required): Chat, group, or channel JID (`@s.whatsapp.net`, `@g.us`, or `@newsletter`).
+    - message_id (str, required): Message ID (for `@newsletter` channels, must be the integer server ID string).
+    - emoji (str, optional): Emoji character to react with (default: '👍'). Pass "" to remove reaction.
 
     RETURNS:
-    JSON dictionary confirming reaction.
+    Dictionary with `success` (bool) and `message` (str) on success, or `success: False` and `error` (str) on failure.
     """
     return _wa_react_to_message(chat_jid, message_id, emoji)
 
@@ -220,18 +248,18 @@ def whatsapp_mark_as_read(
     sender_jid: Optional[str] = None
 ) -> Dict[str, Any]:
     """
-    Mark a WhatsApp message as read, triggering double blue ticks.
+    Mark a WhatsApp message as read, sending read receipts (double blue ticks).
 
     WHEN TO USE:
-    - Marking incoming candidate messages as read after ingestion.
+    - Marking incoming messages as read after reading or processing them.
 
     ARGUMENTS:
     - chat_jid (str, required): Chat or group JID.
-    - message_id (str, required): Message ID to mark read.
-    - sender_jid (str, optional): Sender JID for group messages.
+    - message_id (str, required): ID of the message to mark as read.
+    - sender_jid (str, optional): Sender JID (helpful for group messages; auto-looked up from store if omitted).
 
     RETURNS:
-    JSON dictionary confirming read status.
+    Tuple of `(success: bool, message: str)` confirming read receipt dispatch or describing an error.
     """
     return _wa_mark_as_read(chat_jid, message_id, sender_jid)
 
@@ -243,19 +271,20 @@ def whatsapp_set_presence(
     is_recording: bool = False
 ) -> Dict[str, Any]:
     """
-    Broadcast live 'typing...' or 'recording audio...' presence in a WhatsApp chat.
+    Broadcast live 'typing...', 'recording audio...', or 'paused' chat presence in a WhatsApp chat.
 
     WHEN TO USE:
-    - Simulating natural human typing before dispatching an answer.
-    - Showing audio recording presence before sending a voice note.
+    - Simulating natural typing before sending a text reply (`is_typing=True`).
+    - Showing audio recording presence before sending a voice note (`is_recording=True`).
+    - Clearing typing/recording state (`is_typing=False, is_recording=False` -> sends `'paused'`).
 
     ARGUMENTS:
-    - chat_jid (str, required): Target user or group JID.
-    - is_typing (bool, optional): Broadcast typing indicator (default: True).
+    - chat_jid (str, required): Target user or group JID (`@s.whatsapp.net` or `@g.us`).
+    - is_typing (bool, optional): Broadcast typing indicator (default: True). Ignored if `is_recording=True`.
     - is_recording (bool, optional): Broadcast audio recording indicator (default: False).
 
     RETURNS:
-    JSON dictionary confirming presence broadcast.
+    Dictionary with `success` (bool), `chat_jid` (str), and `state` (str: `'typing'`, `'recording'`, or `'paused'`) on success, or `error` (str) on failure.
     """
     return _wa_set_presence(chat_jid, is_typing, is_recording)
 
@@ -266,18 +295,17 @@ def whatsapp_post_status(
     media_path: Optional[str] = None
 ) -> Dict[str, Any]:
     """
-    Publish a new WhatsApp Status story (text or media) visible to all saved contacts.
+    Publish a WhatsApp Status story (text or local media file) to `status@broadcast`.
 
     WHEN TO USE:
-    - Broadcasting daily motivational quotes, SSB tip of the day, or announcement stories.
-    - Sharing webinars or new batch launch graphics to contacts.
+    - Posting text updates, announcements, images, or videos to your WhatsApp Status story.
 
     ARGUMENTS:
-    - caption (str, optional): Text caption or text story content.
-    - media_path (str, optional): Path to photo or video to post as story.
+    - caption (str, optional): Text status content or media caption (default: "").
+    - media_path (str, optional): Local filesystem path to a photo, video, or media file; if omitted or not found locally, posts text-only status.
 
     RETURNS:
-    JSON dictionary confirming story publication.
+    Dictionary with `success` (bool) and `message` (str) confirming story publication or describing an error.
     """
     ok, msg = _wa_post_status(caption, media_path)
     return {"success": ok, "message": msg}
@@ -289,18 +317,18 @@ def whatsapp_transcribe_voice(
     chat_jid: str
 ) -> Dict[str, Any]:
     """
-    Transcribe a WhatsApp audio voice note into text using Groq Whisper.
+    Download a WhatsApp audio/voice note message and transcribe it into text using the Groq Whisper key pool.
 
     WHEN TO USE:
-    - Converting candidate voice messages or audio answers into searchable text.
-    - Ingesting student spoken queries into the AI agent workflow.
+    - Converting received voice messages or audio attachments into text.
+    - Downloading and transcribing spoken queries (falls back to returning the downloaded `audio_file` path with `provider='download_only'` if no Groq key is configured or transcription fails).
 
     ARGUMENTS:
-    - message_id (str, required): WhatsApp message ID of the voice note.
-    - chat_jid (str, required): Chat JID where the voice note was sent.
+    - message_id (str, required): WhatsApp message ID of the audio/voice note.
+    - chat_jid (str, required): Chat JID where the voice note was received.
 
     RETURNS:
-    JSON dictionary with transcribed text and model metadata.
+    Dictionary with `success` (bool), `text` (str), `audio_file` (str), and transcription metadata (or `provider='download_only'` and `message` on fallback; `success: False` and `error` if media download fails).
     """
     return _wa_transcribe_voice(message_id, chat_jid)
 
@@ -318,21 +346,21 @@ def whatsapp_list_chats(
     sort_by: str = "last_active"
 ) -> List[Dict[str, Any]]:
     """
-    List WhatsApp conversations (groups and DMs) sorted by activity with unread message counts.
+    List stored WhatsApp conversations (DMs, groups, and channels when querying the bridge HTTP API) sorted by activity or name.
 
     WHEN TO USE:
-    - Discovering chat JIDs, group names, and candidate phone numbers.
-    - Finding recent chats to monitor.
+    - Discovering chat JIDs, group names, and contact numbers before sending, listing messages, or forwarding.
+    - Finding recent conversations in the bridge store.
 
     ARGUMENTS:
-    - query (str, optional): Filter chats by name or phone number.
-    - limit (int, optional): Number of chats to return (default: 20).
-    - page (int, optional): Page offset for pagination.
-    - include_last_message (bool, optional): Include last message snippet (default: True).
-    - sort_by (str, optional): 'last_active' or 'name'.
+    - query (str, optional): Case-insensitive substring filter matching chat name or JID.
+    - limit (int, optional): Maximum number of chats to return (default: 20).
+    - page (int, optional): Zero-based page offset for pagination when reading local SQLite (default: 0).
+    - include_last_message (bool, optional): Include the last message snippet/sender when reading local SQLite (default: True).
+    - sort_by (str, optional): Sort order in local SQLite mode: 'last_active' (default) or 'name'.
 
     RETURNS:
-    List of chat objects with jid, name, unread_count, and last_message snippet.
+    List of Chat objects containing `jid`, `name`, `last_message_time`, `last_message`, `last_sender`, and `last_is_from_me`.
     """
     return _wa_list_chats(query=query, limit=limit, page=page, include_last_message=include_last_message, sort_by=sort_by)
 
@@ -343,10 +371,13 @@ def whatsapp_list_channels() -> Dict[str, Any]:
     List all WhatsApp Channels / Newsletters followed or managed by the connected WhatsApp account.
 
     WHEN TO USE:
-    - Discovering owned or followed newsletter channels for broadcasting updates.
+    - Discovering channel JIDs (`@newsletter`) to read posts from (`whatsapp_list_messages`), forward posts from (`whatsapp_forward_message`), or post to (if admin/owner).
+
+    ARGUMENTS:
+    - None.
 
     RETURNS:
-    JSON dictionary with list of channels and their follower counts.
+    Dictionary with `success` (bool), `count` (int), and `channels` (list of dicts with `jid`, `name`, `description`, `role`, `subscribers`, `invite_code`, `is_admin`), or `success: False` and `error` (str) on failure.
     """
     return _wa_list_channels()
 
@@ -362,22 +393,24 @@ def whatsapp_list_messages(
     include_context: bool = True
 ) -> str:
     """
-    Retrieve and search WhatsApp messages matching criteria with media tags and pagination.
+    Retrieve and search stored WhatsApp messages with optional date filters, pagination, and media/message ID tags.
 
     WHEN TO USE:
-    - Ingesting message history from a candidate or group.
-    - Searching for specific keywords or questions in past conversations.
+    - Reading recent messages from a DM, group (`@g.us`), or channel (`@newsletter`).
+    - Finding the `message_id` and `chat_jid` needed for `whatsapp_forward_message`, `whatsapp_download_media`, `whatsapp_react_to_message`, or `whatsapp_delete_message`.
+    - Searching message text by keyword or time range.
 
     ARGUMENTS:
-    - chat_jid (str, optional): Target chat or group JID.
-    - query (str, optional): Keyword to search within messages.
-    - limit (int, optional): Max messages to return (default: 20).
-    - page (int, optional): Page offset.
-    - before / after (str, optional): ISO date filters.
-    - include_context (bool, optional): Include sender info and media tags.
+    - chat_jid (str, optional): Filter to a specific chat, group, or channel JID.
+    - query (str, optional): Case-insensitive substring to search within message text/captions.
+    - limit (int, optional): Maximum messages to return (default: 20).
+    - page (int, optional): Zero-based page offset for pagination (default: 0).
+    - before (str, optional): ISO-8601 timestamp upper bound (exclusive).
+    - after (str, optional): ISO-8601 timestamp lower bound (exclusive).
+    - include_context (bool, optional): Include 1 message before and after each match when reading local SQLite (default: True; ignored in HTTP fallback mode).
 
     RETURNS:
-    String / JSON representation of message history.
+    Formatted text listing matching messages with timestamps, chat names, sender names, message content, and `[media_type - Message ID: ... - Chat JID: ...]` tags when media is present.
     """
     return _wa_list_messages(
         after=after, before=before, chat_jid=chat_jid, query=query,
@@ -395,17 +428,14 @@ def whatsapp_list_community_subgroups(community_jid: str) -> Dict[str, Any]:
     List all child subgroups linked under a WhatsApp Community parent.
 
     WHEN TO USE:
-    - Discovering all batch groups, subject discussion groups, or cohort channels linked under a master WhatsApp Community.
-    - Verifying community hierarchy and group membership.
+    - Discovering all subgroups linked under a WhatsApp Community parent JID.
+    - Verifying community structure and subgroup JIDs.
 
     ARGUMENTS:
-    - community_jid (str, required): The JID of the parent WhatsApp Community (e.g. '120363...@g.us').
+    - community_jid (str, required): JID of the parent WhatsApp Community (e.g. '120363...@g.us'; `@g.us` is appended if omitted).
 
     RETURNS:
-    JSON dictionary with:
-    - success (bool): True if retrieved.
-    - community_jid (str): Community JID.
-    - subgroups (list): Array of linked group objects with jid, name, participant_count, and link status.
+    Dictionary with `success` (bool), `community_jid` (str), and `subgroups` (list of subgroup metadata objects from WhatsApp), or `success: False` and `error` (str) on failure.
     """
     return _wa_list_community_subgroups(community_jid)
 
@@ -416,14 +446,14 @@ def whatsapp_link_group_to_community(community_jid: str, group_jid: str) -> Dict
     Link an existing WhatsApp group into a parent WhatsApp Community.
 
     WHEN TO USE:
-    - Organizing candidate cohorts by attaching newly formed batch groups into the master academy community.
+    - Attaching an existing group into a WhatsApp Community parent.
 
     ARGUMENTS:
-    - community_jid (str, required): JID of the parent community.
-    - group_jid (str, required): JID of the group to link.
+    - community_jid (str, required): JID of the parent community (`@g.us` appended if omitted).
+    - group_jid (str, required): JID of the group to link (`@g.us` appended if omitted).
 
     RETURNS:
-    JSON dictionary confirming group was linked.
+    Dictionary with `success` (bool), `community_jid` (str), and `group_jid` (str) on success, or `success: False` and `error` (str) on failure.
     """
     return _wa_link_group_to_community(community_jid, group_jid)
 
@@ -434,15 +464,14 @@ def whatsapp_unlink_group_from_community(community_jid: str, group_jid: str) -> 
     Unlink / remove a subgroup from a WhatsApp Community parent.
 
     WHEN TO USE:
-    - Detaching an archived or completed batch group from the active parent community.
-    - Reorganizing community subgroup structure.
+    - Detaching a subgroup from a WhatsApp Community parent.
 
     ARGUMENTS:
-    - community_jid (str, required): JID of the parent community.
-    - group_jid (str, required): JID of the subgroup to remove from the community.
+    - community_jid (str, required): JID of the parent community (`@g.us` appended if omitted).
+    - group_jid (str, required): JID of the subgroup to unlink (`@g.us` appended if omitted).
 
     RETURNS:
-    JSON dictionary confirming group was unlinked.
+    Dictionary with `success` (bool), `community_jid` (str), and `group_jid` (str) on success, or `success: False` and `error` (str) on failure.
     """
     return _wa_unlink_group_from_community(community_jid, group_jid)
 
@@ -458,19 +487,19 @@ def whatsapp_create_group(
     is_community: bool = False
 ) -> Dict[str, Any]:
     """
-    Create a new WhatsApp Group or Community parent and add initial members.
+    Create a new WhatsApp Group or Community parent with initial participants.
 
     WHEN TO USE:
-    - Setting up a new candidate batch, study group, or webinar discussion group.
-    - Creating a new parent community container (set is_community=True).
+    - Creating a new WhatsApp group with one or more initial members.
+    - Creating a new WhatsApp Community parent container (`is_community=True`).
 
     ARGUMENTS:
-    - name (str, required): Name of the new group or community.
-    - participants (list of str, required): Phone numbers (+91...) or user JIDs of initial members.
-    - is_community (bool, optional): Set to True to create a Community parent rather than a standard group.
+    - name (str, required): Title/name of the new group or community.
+    - participants (list of str, required): Phone numbers or user JIDs of initial members.
+    - is_community (bool, optional): Set True to create a Community parent instead of a standard group (default: False).
 
     RETURNS:
-    JSON dictionary with new group JID and creation status.
+    Dictionary with `success` (bool), `group_jid` (str), `name` (str), and `is_community` (bool) on success, or `success: False` and `error` (str) on failure.
     """
     return _wa_create_group(name, participants, is_community)
 
@@ -478,16 +507,16 @@ def whatsapp_create_group(
 @mcp.tool()
 def whatsapp_get_group_info(group_jid: str) -> Dict[str, Any]:
     """
-    Retrieve metadata, description, topic, and complete participant roster for a WhatsApp group.
+    Retrieve metadata, topic/description, owner, and participant roster for a WhatsApp group.
 
     WHEN TO USE:
-    - Checking group size, admin roster, and member list before broadcasting or moderating.
+    - Checking group name, description, admins, or member JIDs/phone numbers before moderating or messaging.
 
     ARGUMENTS:
-    - group_jid (str, required): Group JID ('120363...@g.us').
+    - group_jid (str, required): Group JID (e.g. '120363...@g.us'; `@g.us` appended if omitted).
 
     RETURNS:
-    JSON dictionary with group metadata, owner, admins, and full participant roster.
+    Dictionary with `success` (bool), `jid` (str), `name` (str), `topic` (str), `owner_jid` (str), `participant_count` (int), and `participants` (list of dicts with `jid`, `phone_number`, `lid`, `is_admin`, `is_superadmin`, `display_name`), or `error` (str) on failure.
     """
     return _wa_get_group_info(group_jid)
 
@@ -495,18 +524,18 @@ def whatsapp_get_group_info(group_jid: str) -> Dict[str, Any]:
 @mcp.tool()
 def whatsapp_get_group_invite_link(group_jid: str, reset: bool = False) -> Dict[str, Any]:
     """
-    Retrieve or regenerate the public invite link (chat.whatsapp.com/...) for a WhatsApp group.
+    Retrieve or regenerate the WhatsApp invite link (`https://chat.whatsapp.com/...`) for a group.
 
     WHEN TO USE:
-    - Sharing group invite links with candidates on Telegram, website, or email.
-    - Revoking/resetting an old invite link to prevent unauthorized entries.
+    - Fetching a group's shareable invite URL (requires admin permissions in the group).
+    - Revoking the old invite link and issuing a fresh one (`reset=True`).
 
     ARGUMENTS:
-    - group_jid (str, required): Group JID.
-    - reset (bool, optional): If True, revokes existing invite link and generates a new one.
+    - group_jid (str, required): Group JID (`@g.us` appended if omitted).
+    - reset (bool, optional): If True, revokes the existing invite link and generates a new one (default: False).
 
     RETURNS:
-    JSON dictionary with the invite link URL.
+    Dictionary with `success` (bool), `group_jid` (str), and `invite_link` (str) on success, or `success: False` and `error` (str) on failure.
     """
     return _wa_get_group_invite_link(group_jid, reset=reset)
 
@@ -521,18 +550,16 @@ def whatsapp_update_group_participants(
     Add, remove, promote to admin, or demote participants in a WhatsApp group.
 
     WHEN TO USE:
-    - Enrolling new candidates into a batch (action='add').
-    - Removing graduated or disruptive members (action='remove').
-    - Promoting mentors or co-instructors to admin (action='promote').
-    - Demoting admins to regular members (action='demote').
+    - Adding new members to a group (`action='add'`).
+    - Removing members (`action='remove'`), promoting to admin (`action='promote'`), or demoting admins (`action='demote'`).
 
     ARGUMENTS:
-    - group_jid (str, required): Group JID.
+    - group_jid (str, required): Group JID (`@g.us` appended if omitted).
     - participants (list of str, required): List of phone numbers or user JIDs.
-    - action (str, optional): 'add', 'remove', 'promote', 'demote' (default: 'add').
+    - action (str, optional): One of `'add'` (default), `'remove'`, `'promote'`, or `'demote'`.
 
     RETURNS:
-    JSON dictionary confirming participant updates.
+    Dictionary with `success` (bool), `group_jid` (str), `action` (str), and `results` from WhatsApp on success, or `success: False` and `error` (str) on failure.
     """
     return _wa_update_group_participants(group_jid, participants, action)
 
@@ -543,18 +570,17 @@ def whatsapp_extract_group_contacts(
     include_admins_only: bool = False
 ) -> Dict[str, Any]:
     """
-    Extract and clean all international phone numbers (+91...) and contact names from a WhatsApp group.
+    Extract cleaned phone numbers (E.164 `+...`), JIDs, admin flags, and display names from a WhatsApp group's participants.
 
     WHEN TO USE:
-    - Exporting student contact lists for CRM synchronization, attendance tracking, or follow-up SMS.
-    - Auditing member phone numbers across groups.
+    - Exporting a group's member or admin contact list.
 
     ARGUMENTS:
-    - group_jid (str, required): Group JID.
-    - include_admins_only (bool, optional): If True, extracts only admin phone numbers.
+    - group_jid (str, required): Group JID (`@g.us` appended if omitted).
+    - include_admins_only (bool, optional): If True, includes only group admins and superadmins (default: False).
 
     RETURNS:
-    JSON dictionary with extracted contacts list containing phone numbers, names, and admin flags.
+    Dictionary with `success` (bool), `group_name` (str), `group_jid` (str), `total_extracted` (int), `contacts` (list of dicts with `phone_number`, `e164`, `jid`, `is_admin`, `display_name`), and `phone_numbers_only` (list of E.164 strings), or `success: False` and `error` (str) on failure.
     """
     return _wa_extract_group_contacts(group_jid, include_admins_only=include_admins_only)
 
@@ -567,38 +593,74 @@ def whatsapp_ban_and_clean_spammer(
     block: bool = True
 ) -> Dict[str, Any]:
     """
-    1-Click anti-spam action: delete spam message, kick spammer from group, and block user.
+    Moderation workflow: optionally delete a spam message, remove the user from the group, and optionally block them.
 
     WHEN TO USE:
-    - Instantly dealing with spammers, scammers, or unauthorized marketing bots in candidate groups.
+    - Moderating group spam by deleting an offending message, kicking the sender from the group, and blocking them in one call.
 
     ARGUMENTS:
-    - group_jid (str, required): Group JID where spam occurred.
-    - spammer_jid (str, required): Spammer's phone number or JID.
-    - message_id (str, optional): Message ID to delete.
-    - block (bool, optional): If True (default), permanently blocks user from private messaging.
+    - group_jid (str, required): Group JID where the spam occurred.
+    - spammer_jid (str, required): Spammer's user JID (e.g. '919876543210@s.whatsapp.net'; bare numbers work for kick, full JID required for block).
+    - message_id (str, optional): Message ID to revoke/delete before removing the user.
+    - block (bool, optional): If True (default), also blocks `spammer_jid` from private messaging.
 
     RETURNS:
-    JSON dictionary confirming ban, kick, and deletion.
+    Dictionary with `success` (bool), `group_jid` (str), `spammer_jid` (str), `message_revoked` (bool), `user_removed` (bool), `user_blocked` (bool), and `errors` (list of str).
     """
     return _wa_ban_and_clean_spammer(group_jid, spammer_jid, message_id=message_id, block=block)
 
 
 @mcp.tool()
 def whatsapp_set_group_name(group_jid: str, name: str) -> Dict[str, Any]:
-    """Update WhatsApp group title."""
+    """
+    Update a WhatsApp group's title / subject.
+
+    WHEN TO USE:
+    - Renaming a WhatsApp group (requires admin permissions if group info is restricted).
+
+    ARGUMENTS:
+    - group_jid (str, required): Group JID (`@g.us` appended if omitted).
+    - name (str, required): New title for the group.
+
+    RETURNS:
+    Dictionary with `success` (bool), `group_jid` (str), and `name` (str) on success, or `success: False` and `error` (str) on failure.
+    """
     return _wa_set_group_name(group_jid, name)
 
 
 @mcp.tool()
 def whatsapp_set_group_topic(group_jid: str, topic: str) -> Dict[str, Any]:
-    """Update WhatsApp group description / topic."""
+    """
+    Update a WhatsApp group's description / topic.
+
+    WHEN TO USE:
+    - Setting or updating the group description text (requires admin permissions if group info is restricted).
+
+    ARGUMENTS:
+    - group_jid (str, required): Group JID (`@g.us` appended if omitted).
+    - topic (str, required): New description/topic text (pass empty string "" to clear).
+
+    RETURNS:
+    Dictionary with `success` (bool), `group_jid` (str), and `topic` (str) on success, or `success: False` and `error` (str) on failure.
+    """
     return _wa_set_group_topic(group_jid, topic)
 
 
 @mcp.tool()
 def whatsapp_set_group_photo(group_jid: str, photo_path: str) -> Dict[str, Any]:
-    """Update WhatsApp group avatar profile picture."""
+    """
+    Update or remove a WhatsApp group's profile picture / icon.
+
+    WHEN TO USE:
+    - Setting a new group icon from a local image file, or clearing it (if `photo_path` is empty/non-existent, sends empty image bytes to remove the group photo).
+
+    ARGUMENTS:
+    - group_jid (str, required): Group JID (`@g.us` appended if omitted).
+    - photo_path (str, required): Local filesystem path to the image file (or empty string to remove the photo).
+
+    RETURNS:
+    Dictionary with `success` (bool), `group_jid` (str), and `picture_id` (str) on success, or `success: False` and `error` (str) on failure.
+    """
     return _wa_set_group_photo(group_jid, photo_path=photo_path)
 
 
@@ -608,13 +670,36 @@ def whatsapp_set_group_photo(group_jid: str, photo_path: str) -> Dict[str, Any]:
 
 @mcp.tool()
 def whatsapp_search_contacts(query: str) -> Dict[str, Any]:
-    """Search saved WhatsApp contacts by name or phone number."""
+    """
+    Search stored WhatsApp direct contacts by name, phone number, or JID.
+
+    WHEN TO USE:
+    - Looking up a contact's JID or phone number from previously seen direct chats in the bridge store.
+
+    ARGUMENTS:
+    - query (str, required): Case-insensitive substring to match against contact name or JID/phone number.
+
+    RETURNS:
+    Dictionary with `success` (bool) and `results` (list of Contact objects with `phone_number`, `name`, `jid`).
+    """
     return {"success": True, "results": _wa_search_contacts(query)}
 
 
 @mcp.tool()
 def whatsapp_block_contact(phone_number: str, action: str = "block") -> Dict[str, Any]:
-    """Block or unblock a contact on WhatsApp."""
+    """
+    Block or unblock a WhatsApp user JID.
+
+    WHEN TO USE:
+    - Blocking unwanted callers/senders or unblocking a previously blocked contact.
+
+    ARGUMENTS:
+    - phone_number (str, required): Full WhatsApp user JID (e.g. `'919876543210@s.whatsapp.net'`). Note: despite the parameter name, the bridge parses this strictly as a JID and requires the `@s.whatsapp.net` (or `@lid`) domain.
+    - action (str, optional): `'block'` (default) or `'unblock'`.
+
+    RETURNS:
+    Dictionary with `success` (bool), `jid` (str), `action` (str), and `blocklist` on success, or `success: False` and `error` (str) on failure.
+    """
     return _wa_block_contact(phone_number, action)
 
 
@@ -624,7 +709,20 @@ def whatsapp_block_contact(phone_number: str, action: str = "block") -> Dict[str
 
 @mcp.tool()
 def whatsapp_get_status(webhook_url: Optional[str] = None) -> Dict[str, Any]:
-    """Inspect WhatsApp Go bridge connection state, configure webhook URL, and inspect Groq Whisper pool health."""
+    """
+    Inspect WhatsApp Go bridge connection/auth status, view or set the incoming webhook URL, and inspect Groq Whisper pool health.
+
+    WHEN TO USE:
+    - Checking whether WhatsApp is connected and logged in (e.g. diagnosing disconnect/logout before opening the QR login UI).
+    - Viewing or updating the real-time incoming message webhook URL.
+    - Checking configured Groq API keys for voice transcription.
+
+    ARGUMENTS:
+    - webhook_url (str, optional): If provided, updates the bridge's real-time webhook URL (pass "" to clear). If omitted (`None`), retrieves the current webhook URL without modifying it.
+
+    RETURNS:
+    Dictionary with `success` (bool), `bridge_auth` (dict with `connected`, `logged_in`, `phone`, `jid`, `push_name`, `state`, `qr_available`), `webhook` (dict), and `speech_to_text_pool` (dict).
+    """
     auth = _wa_get_auth_status()
     webhook = _wa_set_webhook_url(webhook_url)
     pool = _wa_get_transcriber_pool_status()
@@ -648,7 +746,22 @@ def whatsapp_message_action(
     emoji: str = "👍",
     sender_jid: Optional[str] = None
 ) -> Dict[str, Any]:
-    """Consolidated action router on existing WhatsApp messages: delete, react, mark_read, download."""
+    """
+    Consolidated action router on an existing WhatsApp message: delete, react, mark_read, or download.
+
+    WHEN TO USE:
+    - Performing a message action via a single unified tool when preferred over the dedicated `whatsapp_delete_message`, `whatsapp_react_to_message`, `whatsapp_mark_as_read`, or `whatsapp_download_media` tools. Note: for forwarding, use `whatsapp_forward_message`.
+
+    ARGUMENTS:
+    - chat_jid (str, required): Chat, group, or channel JID containing the message.
+    - action (str, required): One of `'delete'`, `'react'`, `'mark_read'`, or `'download'`.
+    - message_id (str, required): ID of the target message.
+    - emoji (str, optional): Emoji character used when `action='react'` (default: '👍'; pass "" to remove).
+    - sender_jid (str, optional): Sender JID used when `action='delete'` (admin delete in group) or `action='mark_read'`.
+
+    RETURNS:
+    Action-specific result: dict with `success` (bool) and response fields for `'delete'`, `'react'`, `'download'`, or unknown action; tuple of `(success: bool, message: str)` when `action='mark_read'`.
+    """
     if action == "delete":
         return _wa_delete_message(chat_jid, message_id, sender_jid)
     elif action == "react":
@@ -675,7 +788,22 @@ def whatsapp_manage_contact(
     is_typing: bool = True,
     is_recording: bool = False
 ) -> Dict[str, Any]:
-    """Inspect contact/chat metadata, search contacts, block/unblock users, or broadcast presence."""
+    """
+    Consolidated contact & chat utility: inspect chat/group metadata, search contacts, block/unblock a JID, or broadcast chat presence.
+
+    WHEN TO USE:
+    - Performing contact or chat inspection, contact search, block/unblock, or typing/recording presence from a single router tool.
+
+    ARGUMENTS:
+    - target (str, required): Search query (for `action='search'`), user JID (required for `'block'`/`'unblock'`), or phone/chat/group/channel JID (for `'get_info'` or `'set_presence'`).
+    - action (str, optional): One of `'get_info'` (default), `'search'`, `'block'`, `'unblock'`, or `'set_presence'`.
+    - include_last_message (bool, optional): Include last message metadata when `action='get_info'` (default: True).
+    - is_typing (bool, optional): Broadcast typing presence when `action='set_presence'` (default: True).
+    - is_recording (bool, optional): Broadcast recording audio presence when `action='set_presence'` (default: False).
+
+    RETURNS:
+    Dictionary whose shape depends on `action`: search results (`success`, `results`), block/presence bridge response, or info dict (`target`, `chat`, plus `group_metadata` for groups or `last_interaction` for direct/channel chats).
+    """
     target = target.strip()
     if action == "search":
         return {"success": True, "results": _wa_search_contacts(target)}
@@ -713,7 +841,27 @@ def whatsapp_manage_group(
     message_id: Optional[str] = None,
     community_jid: Optional[str] = None
 ) -> Dict[str, Any]:
-    """Unified group, community, and newsletter administration tool."""
+    """
+    Unified group, community, and channel administration router tool.
+
+    WHEN TO USE:
+    - Managing WhatsApp groups, communities, participants, and listing subscribed channels through a single action-routed tool.
+
+    ARGUMENTS:
+    - action (str, optional): One of `'get_info'` (default), `'create'`, `'get_invite_link'`, `'update_info'`, `'add_members'`/`'add'`, `'remove_members'`/`'remove'`/`'kick'`, `'promote_admins'`/`'promote'`, `'demote_admins'`/`'demote'`, `'extract_contacts'`, `'ban_spammer'`, `'link_to_community'`, `'unlink_from_community'`/`'unlink_community'`, `'list_channels'`, or `'list_subgroups'`.
+    - group_jid (str, optional): Target group JID (required for all actions except `'list_channels'`, `'list_subgroups'`, and `'create'`).
+    - name (str, optional): Group/community name for `'create'` or `'update_info'`.
+    - topic (str, optional): Group description/topic for `'update_info'`.
+    - photo_path (str, optional): Local image path for group icon in `'update_info'`.
+    - participants (list of str, optional): Phone numbers or user JIDs for `'create'` or participant add/remove/promote/demote actions.
+    - is_community (bool, optional): Set True with `action='create'` to create a Community parent (default: False).
+    - spammer_jid (str, optional): Target user JID for `'ban_spammer'` (also used as fallback target for member actions if `participants` is omitted).
+    - message_id (str, optional): Spam message ID to delete in `'ban_spammer'`.
+    - community_jid (str, optional): Parent community JID for `'list_subgroups'`, `'link_to_community'`, or `'unlink_from_community'`.
+
+    RETURNS:
+    Dictionary with `success` (bool) and action-specific metadata or `error` (str) on failure.
+    """
     if action == "list_channels":
         return _wa_list_channels()
     if action == "list_subgroups":
