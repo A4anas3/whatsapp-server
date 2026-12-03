@@ -18,6 +18,8 @@ import json
 import os
 import sys
 import threading
+import urllib.error
+import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import urlparse
@@ -25,7 +27,7 @@ from urllib.parse import urlparse
 # Make sure config_store is importable from this directory
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-PORT = 8766
+PORT = int(os.getenv("LOGIN_UI_PORT", "8766"))
 
 try:
     import config_store
@@ -41,17 +43,40 @@ except ImportError:
 
 def _test_bridge(url: str):
     """Test bridge connection and return status dict."""
-    if _requests is None:
-        return {"ok": False, "error": "requests library not installed"}
+    url = url.rstrip("/")
+    target = f"{url}/api/auth/status"
     try:
-        url = url.rstrip("/")
-        resp = _requests.get(f"{url}/api/auth/status", timeout=5)
-        if resp.status_code == 200:
-            data = resp.json()
-            return {"ok": True, "data": data}
-        return {"ok": False, "error": f"HTTP {resp.status_code}"}
+        if _requests is not None:
+            resp = _requests.get(target, timeout=5)
+            if resp.status_code == 200:
+                return {"ok": True, "data": resp.json()}
+            return {"ok": False, "error": f"HTTP {resp.status_code}"}
+        with urllib.request.urlopen(target, timeout=5) as resp:
+            if resp.status == 200:
+                return {"ok": True, "data": json.loads(resp.read().decode("utf-8"))}
+            return {"ok": False, "error": f"HTTP {resp.status}"}
+    except urllib.error.HTTPError as e:
+        return {"ok": False, "error": f"HTTP {e.code}"}
     except Exception as e:
         return {"ok": False, "error": str(e)}
+
+
+def _post_bridge(url: str, path: str):
+    """POST to a bridge endpoint and return (status_code, json_data)."""
+    target = f"{url.rstrip('/')}{path}"
+    if _requests is not None:
+        resp = _requests.post(target, timeout=5)
+        return resp.status_code, resp.json()
+    req = urllib.request.Request(target, data=b"{}", headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            return resp.status, json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        raw = e.read().decode("utf-8", errors="replace")
+        try:
+            return e.code, json.loads(raw)
+        except Exception:
+            return e.code, {"message": raw}
 
 
 # ─── HTML ─────────────────────────────────────────────────────────────────────
@@ -388,9 +413,10 @@ HTML = r"""<!DOCTYPE html>
           <hr class="divider">
           <div style="margin-bottom:12px;font-size:13px;color:var(--muted)">Connection status:</div>
           <div id="qrConnStatus"><span class="status-badge badge-warn"><span class="dot"></span>Checking...</span></div>
-          <div style="margin-top:16px;">
+          <div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap;">
             <button class="btn btn-ghost" onclick="refreshQr()" style="font-size:13px;padding:9px 14px;">🔄 Refresh QR</button>
-            <button class="btn btn-ghost" onclick="checkConnected()" style="font-size:13px;padding:9px 14px;margin-left:8px;">✓ Check Status</button>
+            <button class="btn btn-ghost" onclick="reloginBridge()" style="font-size:13px;padding:9px 14px;">⚡ New QR</button>
+            <button class="btn btn-ghost" onclick="checkConnected()" style="font-size:13px;padding:9px 14px;">✓ Check Status</button>
           </div>
         </div>
       </div>
@@ -478,6 +504,7 @@ function showPanel(name) {
   $('tab-' + name).classList.add('active');
   if (name === 'status') loadConfig();
   if (name === 'qr') checkConnected();
+  else stopQrPolling();
 }
 
 // ── API helpers ───────────────────────────────────────────────────────────
@@ -547,13 +574,28 @@ async function saveWebhook() {
 }
 
 // ── QR ────────────────────────────────────────────────────────────────────
+let qrPollTimer = null;
+
+function startQrPolling() {
+  stopQrPolling();
+  qrPollTimer = setInterval(checkConnected, 3000);
+}
+
+function stopQrPolling() {
+  if (qrPollTimer) {
+    clearInterval(qrPollTimer);
+    qrPollTimer = null;
+  }
+}
+
 async function loadQr() {
   const r = await apiGet('/action/get-bridge-url');
-  if (!r.url) { alert('Save the bridge URL first (Bridge Connection tab).'); return; }
+  const bridgeUrl = r.url || 'http://localhost:8080';
   $('qrPlaceholder').style.display = 'none';
   $('qrFrame').style.display = 'block';
-  $('qrFrame').src = r.url + '/qr';
-  $('qrBridgeLabel').textContent = r.url;
+  $('qrFrame').src = bridgeUrl + '/qr';
+  $('qrBridgeLabel').textContent = bridgeUrl;
+  startQrPolling();
   checkConnected();
 }
 
@@ -563,22 +605,33 @@ function refreshQr() {
   else loadQr();
 }
 
+async function reloginBridge() {
+  await api('/action/relogin', {});
+  refreshQr();
+  startQrPolling();
+  setTimeout(checkConnected, 700);
+}
+
 async function checkConnected() {
   const el = $('qrConnStatus');
-  el.innerHTML = '<span class="status-badge badge-warn"><span class="dot"></span>Checking...</span>';
   const r = await apiGet('/action/check-auth');
-  if (r.logged_in) {
-    el.innerHTML = '<span class="status-badge badge-ok"><span class="dot"></span>Logged In ✓</span>';
+  if (r.logged_in && r.connected) {
+    stopQrPolling();
+    el.innerHTML = '<span class="status-badge badge-ok"><span class="dot"></span>Connected &amp; Logged In ✓</span>';
     $('qrFrame').style.display = 'none';
     $('qrPlaceholder').innerHTML = `
       <div style="font-size:40px">✅</div>
       <div style="font-size:15px;font-weight:600;color:#25d366">WhatsApp Connected</div>
-      <div style="font-size:13px;color:var(--muted)">${r.phone || 'Account linked'}</div>
+      <div style="font-size:13px;color:var(--muted)">${r.push_name ? r.push_name + ' · ' : ''}${r.phone || 'Account linked'}</div>
     `;
     $('qrPlaceholder').style.display = 'flex';
-  } else if (r.connected) {
-    el.innerHTML = '<span class="status-badge badge-warn"><span class="dot"></span>Bridge reachable — Scan QR</span>';
+  } else if (r.logged_in) {
+    el.innerHTML = '<span class="status-badge badge-warn"><span class="dot"></span>Logged In — Reconnecting...</span>';
+    startQrPolling();
+  } else if (r.connected || r.state) {
+    el.innerHTML = '<span class="status-badge badge-err"><span class="dot"></span>Logged Out — Scan QR</span>';
     if (!$('qrFrame').src) loadQr();
+    startQrPolling();
   } else {
     el.innerHTML = '<span class="status-badge badge-err"><span class="dot"></span>Bridge not reachable</span>';
   }
@@ -662,9 +715,9 @@ async function testBridgeLive() {
 
 // ── Init ──────────────────────────────────────────────────────────────────
 (async () => {
-  // Pre-fill saved bridge URL
+  // Pre-fill saved bridge URL (or default local bridge)
   const r = await apiGet('/action/get-bridge-url');
-  if (r.url) $('bridgeUrl').value = r.url;
+  $('bridgeUrl').value = r.url || 'http://localhost:8080';
 
   // Pre-fill webhook
   const w = await apiGet('/action/get-webhook');
@@ -722,15 +775,21 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"keys": config_store.get_groq_keys()})
 
         elif path == "/action/check-auth":
-            bridge_url = config_store.get(config_store.KEY_BRIDGE_URL, "http://localhost:8080")
+            bridge_url = config_store.get_bridge_url(
+                env_fallback=os.getenv("WHATSAPP_BRIDGE_URL"),
+                default="http://localhost:8080",
+            )
             result = _test_bridge(bridge_url)
             if result["ok"]:
                 data = result["data"]
                 self._json({
-                    "connected": True,
+                    "connected": data.get("connected", False),
                     "logged_in": data.get("logged_in", False),
                     "phone": data.get("phone"),
                     "jid": data.get("jid"),
+                    "push_name": data.get("push_name"),
+                    "state": data.get("state"),
+                    "qr_available": data.get("qr_available", False),
                 })
             else:
                 self._json({"connected": False, "logged_in": False, "error": result["error"]})
@@ -778,6 +837,17 @@ class Handler(BaseHTTPRequestHandler):
             config_store.set_groq_keys(keys)
             self._json({"ok": True, "count": len(keys)})
 
+        elif path == "/action/relogin":
+            bridge_url = config_store.get_bridge_url(
+                env_fallback=os.getenv("WHATSAPP_BRIDGE_URL"),
+                default="http://localhost:8080",
+            ).rstrip("/")
+            try:
+                status_code, data = _post_bridge(bridge_url, "/api/auth/relogin")
+                self._json({"ok": status_code == 200, "status": status_code, "data": data})
+            except Exception as e:
+                self._json({"ok": False, "error": str(e)}, 502)
+
         else:
             self._json({"ok": False, "error": "Unknown endpoint"}, 404)
 
@@ -797,7 +867,8 @@ if __name__ == "__main__":
     print(f"  Config DB: {config_store.DB_PATH}")
     print()
 
-    threading.Timer(1.2, lambda: webbrowser.open(url)).start()
+    if "--no-browser" not in sys.argv and os.getenv("WHATSAPP_LOGIN_UI_NO_BROWSER") != "1":
+        threading.Timer(1.2, lambda: webbrowser.open(url)).start()
 
     try:
         server.serve_forever()
