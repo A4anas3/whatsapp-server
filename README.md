@@ -111,9 +111,11 @@ This namespace separation prevents LLM hallucination and accidental cross-postin
    - Built on Go [whatsmeow](https://github.com/tulir/whatsmeow), connecting directly to WhatsApp Multi-Device WebSocket servers.
    - Headless, ultra-fast, and memory-efficient (~30–50 MB RAM vs 800+ MB for Puppeteer).
    - Listens on `http://localhost:8080` and exposes a comprehensive JSON REST API.
-2. **Interactive Pairing**:
-   - Access `http://localhost:8080` in your browser to view a live, self-refreshing QR code.
+2. **Interactive Pairing & Re-login Web UI**:
+   - Access `http://localhost:8080` (`GET /`) in your browser to view live WhatsApp connection status (`connected` / `logged_in` vs `logged_out`) and, when logged out, a self-refreshing QR code (`GET /qr`, `/api/auth/qr`, `/api/auth/qr.png`, `POST /api/auth/relogin`).
+   - If WhatsApp logs out the session (`events.LoggedOut`), the bridge automatically initiates a fresh QR pairing session so you can re-scan without restarting.
    - Scan with WhatsApp (**Linked Devices → Link a Device**). Credentials persist automatically in `store/whatsapp.db`.
+   - For local desktop setup (bridge URL, QR iframe, and Groq keys), you can also run `python whatsapp/server/login_ui.py` (`http://localhost:8766`).
 3. **Python FastMCP Layer (`whatsapp-mcp-server/`)**:
    - Functions in `whatsapp.py` make async HTTP calls to the Go bridge endpoints (`/api/send`, `/api/chats`, `/api/messages`, etc.).
    - Includes automatic retry, response normalization, and timeout handling.
@@ -124,11 +126,12 @@ This namespace separation prevents LLM hallucination and accidental cross-postin
 5. **Real-time Event Webhooks**:
    - The Go bridge dispatches instant HTTP webhooks for inbound messages (`incoming_message`), participant joins (`group_participant_join`), and leaves (`group_participant_leave`).
 
-### Available WhatsApp Tools (8 Consolidated Super-Tools)
+### Available WhatsApp Tools
 
 | Tool | Parameters | Description |
 | :--- | :--- | :--- |
-| `whatsapp_send_message` | `recipient`, `message`, `media_path`, `is_voice_note`, `typing_delay`, `delay_seconds` | Unified messaging: send text, media files with captions, native voice notes (waveform), status stories (`recipient='status'`), or bulk recipient lists. |
+| `whatsapp_send_message` | `recipient`, `message`, `media_path`, `is_voice_note`, `typing_delay`, `delay_seconds` | Unified messaging: send text, local media files with captions, native voice notes, status stories (`recipient='status'`), or bulk recipient lists. |
+| `whatsapp_forward_message` | `source_chat_jid`, `message_id`, `target_jid` | Manually forward a stored message (text or media) from any chat (e.g., channel `@newsletter`, group, or DM) to any target with WhatsApp's "Forwarded" label. |
 | `whatsapp_message_action` | `chat_jid`, `action`, `message_id`, `emoji`, `sender_jid` | Action on messages: `'delete'` message for everyone, `'react'` with emoji, `'mark_read'` (blue ticks), or `'download'` media attachment. |
 | `whatsapp_transcribe_voice` | `message_id`, `chat_jid` | Transcribe voice notes to text via Groq Whisper pool (round-robin multi-key, RPM tracker, local audio fallback). |
 | `whatsapp_list_chats` | `query`, `limit`, `page`, `include_last_message`, `sort_by` | List recent conversations (groups and DMs) sorted by activity. |

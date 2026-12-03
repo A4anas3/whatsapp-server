@@ -43,6 +43,7 @@ It is what AI agents — Claude Desktop, Cursor IDE, Antigravity IDE — actuall
 | `main.py` | **MCP tool definitions** — every `@mcp.tool()` decorated function the agent can call |
 | `whatsapp.py` | **HTTP client + SQLite reader** — calls the bridge REST API or reads `bridge/store/messages.db` directly |
 | `audio.py` | **Audio helper** — converts audio files to OGG Opus format for WhatsApp voice notes using ffmpeg |
+| `login_ui.py` | **Local Setup & Login UI** — browser UI on `:8766` for configuring bridge URL, scanning QR via bridge `/qr`, and managing Groq keys |
 | `pyproject.toml` | Python project config and dependencies |
 
 ---
@@ -58,6 +59,7 @@ Tools are grouped into logical sections:
 | `whatsapp_send_file` | Send a document, image, PDF, or video with caption |
 | `whatsapp_download_media` | Download a photo/video/voice note to local disk |
 | `whatsapp_delete_message` | Delete/revoke a message for everyone |
+| `whatsapp_forward_message` | Manually forward a stored message (text or media) to another chat, group, or channel |
 | `whatsapp_react_to_message` | Add or remove an emoji reaction |
 | `whatsapp_mark_as_read` | Send blue ticks (mark as read) |
 | `whatsapp_set_presence` | Broadcast typing or recording indicator |

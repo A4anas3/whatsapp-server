@@ -96,9 +96,14 @@ These are called by `server/whatsapp.py` — you do not call them directly.
 | `POST` | `/api/unlink-group-community` | Remove group from a community |
 | `GET` | `/api/community-subgroups` | List all subgroups of a community |
 | `POST` | `/api/block-contact` | Block or unblock a contact |
+| `POST` | `/api/message/forward` | Manually forward a stored message (text or media) to another chat, group, or channel |
 | `POST` | `/api/set-webhook` | Set the real-time incoming message webhook URL |
-| `GET` | `/api/auth-status` | Check if WhatsApp account is connected |
-| `GET` | `/qr` | View QR code for linking (HTML page or terminal output) |
+| `GET` | `/api/auth/status` | Check if WhatsApp account is connected/logged in and QR state |
+| `GET` | `/api/auth/qr` | JSON status + base64 PNG data URL for active QR code |
+| `GET` | `/api/auth/qr.png` | Raw PNG QR code image for pairing |
+| `POST` | `/api/auth/relogin` | Trigger a fresh QR pairing session when logged out |
+| `GET` | `/` | Live Login & Connection Status Web UI (with auto-refreshing QR when logged out) |
+| `GET` | `/qr` | Compact QR pairing view (embedded by `login_ui.py`) |
 
 ---
 
