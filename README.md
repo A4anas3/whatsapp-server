@@ -1,227 +1,361 @@
-# Unified Messaging Hub (WhatsApp & Telegram MCP Server)
+# Unified Messaging Hub — WhatsApp & Telegram MCP Server
 
 [![CI/CD Deployment](https://github.com/A4anas3/whatsapp-server/actions/workflows/deploy.yml/badge.svg)](https://github.com/A4anas3/whatsapp-server/actions/workflows/deploy.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](https://www.python.org/)
+[![Go 1.26](https://img.shields.io/badge/Go-1.26-00ADD8.svg)](https://go.dev/)
+[![MCP](https://img.shields.io/badge/MCP-FastMCP-green.svg)](https://modelcontextprotocol.io/)
 
-A modular, production-grade messaging gateway and **Model Context Protocol (MCP)** server for personal and business **WhatsApp** and **Telegram** automation.
+Give any AI agent a WhatsApp and Telegram account. **82 MCP tools** — send messages and media, manage groups and channels, moderate spam, forward messages, read history — from Claude, Codex, ChatGPT, Hermes agents, Muse, or your own agent.
 
-Connects AI models and agents (**Claude Desktop**, **Cursor IDE**, **Antigravity IDE**, **ChatGPT Custom GPTs**, and **LangChain / AutoGen**) directly to live WhatsApp and Telegram accounts with full support for direct messaging (DMs), group administration, channel broadcasts, media handling, and real-time event webhooks.
-
----
-
-## 🌟 Architecture Overview
-
-```
-whatsapp-server/
-├── whatsapp-bridge/        # Go whatsmeow WhatsApp Multi-Device REST bridge (:8080)
-├── whatsapp-mcp-server/    # Dedicated FastMCP server for WhatsApp tools
-├── telegram-mcp-server/    # Dedicated FastMCP server for Telegram accounts (Telethon)
-├── unified_mcp.py          # Unified FastMCP entrypoint (WhatsApp + Telegram combined)
-├── store/                  # Persistent SQLite DBs & Telethon .session files (gitignored)
-│   ├── whatsapp.db         # whatsmeow session and message store
-│   └── telegram/           # Telethon user account sessions (.session)
-├── Dockerfile              # Multi-stage container (Go bridge + Python FastMCP)
-├── docker-compose.yml      # Orchestration with persistent volume mounts
-└── .github/workflows/      # Automated CI/CD build & Azure VM deployment
-```
+One server, two networks, zero copy-paste. Your agents talk to real chats; every incoming message is auto-saved to a local SQLite store so nothing is ever lost.
 
 ---
 
-## ⚡ How the MCP Connection Works
+## What it is
 
-The **Model Context Protocol (MCP)** is an open standard that enables AI assistants to discover and execute tools securely. This repository implements **FastMCP** (Python) and communicates with both messaging platforms through dedicated subsystem engines:
+| Piece | What it does |
+| --- | --- |
+| **Go WhatsApp bridge** (`whatsapp/bridge/`) | A whatsmeow multi-device bridge. REST API on `:8080`, QR login UI, message store. |
+| **WhatsApp MCP server** (`whatsapp/server/`) | 31 FastMCP tools over the bridge: messages, media, groups, channels, communities, moderation. |
+| **Telegram MCP server** (`telegram-mcp-server/`) | 51 FastMCP tools over Telethon (MTProto user client): DMs, groups, topics, polls, bots. |
+| **Unified MCP server** (`unified_mcp.py`) | One entrypoint that exposes both suites together. This is what your agent connects to. |
 
 ```
-                                  ┌──────────────────────────────────────────────┐
-                                  │                  AI AGENTS                   │
-                                  │   Claude Desktop • Cursor • Antigravity IDE  │
-                                  └──────────────────────┬───────────────────────┘
-                                                         │
-                                        Standard Input / Output (stdio IPC)
-                                                         │
-                                  ┌──────────────────────▼───────────────────────┐
-                                  │          unified_mcp.py (FastMCP)            │
-                                  │    • whatsapp_* tools   • telegram_* tools   │
-                                  └──────────┬────────────────────────┬──────────┘
-                                             │                        │
-                         Internal Python API │                        │ Async MTProto (Telethon)
-                                             ▼                        ▼
-                              ┌────────────────────────────┐   ┌───────────────────────────┐
-                              │    whatsapp-mcp-server     │   │    telegram-mcp-server    │
-                              │       (FastMCP Tools)      │   │   (Telethon User Client)  │
-                              └──────────────┬─────────────┘   └─────────────┬─────────────┘
-                                             │                               │
-                                  Async HTTP │ (localhost:8080)              │ MTProto Encrypted
-                                             ▼                               ▼
-                              ┌────────────────────────────┐   ┌───────────────────────────┐
-                              │       whatsapp-bridge      │   │  Telegram MTProto Servers │
-                              │    (Go whatsmeow Daemon)   │   │(DMs, Groups, Supergroups) │
-                              └──────────────┬─────────────┘   └───────────────────────────┘
-                                             │
-                                   WebSocket │ Multi-Device
-                                             ▼
-                              ┌────────────────────────────┐
-                              │  WhatsApp Official Servers │
-                              │(Groups, DMs, Communities)  │
-                              └────────────────────────────┘
-```
-
-### 1. Unified Namespace (No Tool Confusion)
-When cross-channel agents connect to `unified_mcp.py`, every tool uses an unambiguous prefix:
-- **`whatsapp_*`**: Explicitly targets WhatsApp chats, groups, contacts, and media.
-- **`telegram_*`**: Explicitly targets Telegram private chats, supergroups, topics, and channels.
-This namespace separation prevents LLM hallucination and accidental cross-posting.
-
-### 2. Standalone vs Unified Modes
-- **Option 1 (Unified)**: Run `unified_mcp.py` to give the AI agent full access to both WhatsApp and Telegram.
-- **Option 2 (Telegram-Only)**: Run `telegram-mcp-server/main.py` if the agent only requires Telegram actions.
-- **Option 3 (WhatsApp-Only)**: Run `whatsapp-mcp-server/main.py` if the agent only requires WhatsApp actions.
-
----
-
-## 📱 Telegram MCP Connection (Telethon)
-
-### How It Operates Under the Hood
-1. **Direct User-Bot Client**: Operates using **Telethon** with MTProto user credentials (`TELEGRAM_API_ID` and `TELEGRAM_API_HASH`). Unlike Telegram bot tokens, user accounts can initiate 1-on-1 private direct messages (DMs) to any user without prior interactions.
-2. **Session Storage**: Sessions are persisted as SQLite `.session` files inside `store/telegram/` (e.g. `telegram_session.session`). On startup, the client reuses stored crypto keys without needing re-authentication.
-3. **Multi-Account Support**: Tools accept an `account` parameter (`default`, `account_1`, `account_2`), allowing dynamic switching between multiple personal and secondary accounts.
-4. **Entity Resolution**: Automatically converts `@username`, international phone numbers (`+91...`), user IDs (`12345678`), supergroup IDs (`-100xxxxxxxxxx`), and channel invite links into Telegram input entities.
-5. **Forum / Topics Support**: Community supergroup forum topics are fully supported via `topic_id`.
-
-### Available Telegram Tools (8 Consolidated Super-Tools)
-
-| Tool | Parameters | Description |
-| :--- | :--- | :--- |
-| `telegram_send_message` | `target`, `text`, `file_path`, `reply_to_msg_id`, `topic_id`, `typing_delay`, `buttons`, `account` | Send message or file (photo, video, audio, PDF) with text as caption, replies, bot interactive buttons, and forum topic routing. |
-| `telegram_message_action` | `chat_id`, `action`, `message_id`, `message_ids`, `text`, `reaction`, `to_chat`, `notify`, `unpin_all`, `max_id`, `revoke`, `output_dir`, `account` | Action on messages: `'edit'`, `'delete'`, `'react'` with emoji, `'pin'`, `'unpin'`, `'forward'`, `'mark_read'`, or `'download'` media attachment. |
-| `telegram_transcribe_voice` | `chat_id`, `message_id`, `account` | Transcribe voice notes/videos to text via Groq Whisper pool (round-robin multi-key, RPM tracker, local audio fallback). Works on free non-premium accounts. |
-| `telegram_list_dialogs` | `limit`, `filter_type`, `search_query`, `account` | List recent conversations (all, groups, channels, users, forums) with unread counts. |
-| `telegram_get_history` | `chat_id`, `query`, `limit`, `offset_id`, `account` | Fetch or search historical messages from any chat with backward pagination and media metadata. |
-| `telegram_manage_chat` | `action`, `chat_id`, `title`, `topic`, `about`, `photo_path`, `is_channel`, `user_id`, `users`, `topic_id`, `poll_question`, `poll_options`, `account` | Unified chat management: `'get_info'`, `'create'` group/channel, `'update'` title/topic/avatar, `'get_invite_link'`, `'join'`, `'leave'`, `'add_users'`, `'kick'`, `'ban'`, `'promote'`, `'ban_spammer'`, forum topics (`'create_topic'`, `'edit_topic'`, `'list_topics'`), and interactive polls (`'create_poll'`). |
-| `telegram_user_settings` | `user_id`, `action`, `query`, `mute_minutes`, `mute_forever`, `account` | User profile & privacy: `'get_profile'`, `'get_me'`, `'search_contacts'`, `'block'`, `'unblock'`, `'mute'`, `'unmute'`. |
-| `telegram_get_status` | `account` | Live health for user accounts, official Bot API, and Groq Whisper pool. |
-
-
----
-
-## 💬 WhatsApp MCP Connection (Go whatsmeow Bridge)
-
-### How It Operates Under the Hood
-1. **Go Multi-Device Bridge (`whatsapp-bridge/`)**:
-   - Built on Go [whatsmeow](https://github.com/tulir/whatsmeow), connecting directly to WhatsApp Multi-Device WebSocket servers.
-   - Headless, ultra-fast, and memory-efficient (~30–50 MB RAM vs 800+ MB for Puppeteer).
-   - Listens on `http://localhost:8080` and exposes a comprehensive JSON REST API.
-2. **Interactive Pairing & Re-login Web UI**:
-   - Access `http://localhost:8080` (`GET /`) in your browser to view live WhatsApp connection status (`connected` / `logged_in` vs `logged_out`) and, when logged out, a self-refreshing QR code (`GET /qr`, `/api/auth/qr`, `/api/auth/qr.png`, `POST /api/auth/relogin`).
-   - If WhatsApp logs out the session (`events.LoggedOut`), the bridge automatically initiates a fresh QR pairing session so you can re-scan without restarting.
-   - Scan with WhatsApp (**Linked Devices → Link a Device**). Credentials persist automatically in `store/whatsapp.db`.
-   - For local desktop setup (bridge URL, QR iframe, and Groq keys), you can also run `python whatsapp/server/login_ui.py` (`http://localhost:8766`).
-3. **Python FastMCP Layer (`whatsapp-mcp-server/`)**:
-   - Functions in `whatsapp.py` make async HTTP calls to the Go bridge endpoints (`/api/send`, `/api/chats`, `/api/messages`, etc.).
-   - Includes automatic retry, response normalization, and timeout handling.
-4. **Target JID Normalization**:
-   - Automatically formats bare phone numbers into international JIDs (`1234567890@s.whatsapp.net`).
-   - Group chats use `@g.us` (`120363000000000000@g.us`).
-   - Channels / Newsletters use `@newsletter`.
-5. **Real-time Event Webhooks**:
-   - The Go bridge dispatches instant HTTP webhooks for inbound messages (`incoming_message`), participant joins (`group_participant_join`), and leaves (`group_participant_leave`).
-
-### Available WhatsApp Tools
-
-| Tool | Parameters | Description |
-| :--- | :--- | :--- |
-| `whatsapp_send_message` | `recipient`, `message`, `media_path`, `is_voice_note`, `typing_delay`, `delay_seconds` | Unified messaging: send text, local media files with captions, native voice notes, status stories (`recipient='status'`), or bulk recipient lists. |
-| `whatsapp_forward_message` | `source_chat_jid`, `message_id`, `target_jid` | Manually forward a stored message (text or media) from any chat (e.g., channel `@newsletter`, group, or DM) to any target with WhatsApp's "Forwarded" label. |
-| `whatsapp_message_action` | `chat_jid`, `action`, `message_id`, `emoji`, `sender_jid` | Action on messages: `'delete'` message for everyone, `'react'` with emoji, `'mark_read'` (blue ticks), or `'download'` media attachment. |
-| `whatsapp_transcribe_voice` | `message_id`, `chat_jid` | Transcribe voice notes to text via Groq Whisper pool (round-robin multi-key, RPM tracker, local audio fallback). |
-| `whatsapp_list_chats` | `query`, `limit`, `page`, `include_last_message`, `sort_by` | List recent conversations (groups and DMs) sorted by activity. |
-| `whatsapp_list_messages` | `chat_jid`, `query`, `limit`, `page`, `before`, `after`, `include_context` | Retrieve and search messages matching criteria with deep pagination and time filters. |
-| `whatsapp_manage_contact` | `target`, `action`, `include_last_message`, `is_typing`, `is_recording` | Contact management: `'get_info'` (chat & last interaction metadata), `'search'` (by name/phone), `'block'`, `'unblock'`, or `'set_presence'` (typing/recording). |
-| `whatsapp_manage_group` | `action`, `group_jid`, `name`, `topic`, `photo_path`, `participants`, `is_community`, `spammer_jid`, `message_id`, `community_jid` | Unified group/community/channel management: `'create'`, `'get_info'`, `'get_invite_link'`, `'update_info'`, `'add_members'`, `'remove_members'`, `'promote_admins'`, `'demote_admins'`, `'extract_contacts'`, `'ban_spammer'`, `'link_to_community'`, `'list_channels'`. |
-| `whatsapp_get_status` | `webhook_url` | Inspect bridge connection state, configure/view webhook URL, and Groq Whisper pool stats. |
-
----
-
-## 🛠️ Configuring AI Clients
-
-### 1. Claude Desktop / Cursor / Antigravity IDE (Local stdio)
-Add to your `claude_desktop_config.json` or Antigravity IDE settings:
-
-```json
-{
-  "mcpServers": {
-    "unified-messenger": {
-      "command": "python",
-      "args": [
-        "B:\whatsapp-server\unified_mcp.py"
-      ],
-      "env": {
-        "PYTHONPATH": "B:\whatsapp-server",
-        "TELEGRAM_API_ID": "your_api_id_here",
-        "TELEGRAM_API_HASH": "your_api_hash_here",
-        "WHATSAPP_API_BASE_URL": "http://localhost:8080/api"
-      }
-    }
-  }
-}
-```
-
-### 2. Telegram-Only or WhatsApp-Only Agents
-For focused agents that only require one platform:
-
-```json
-{
-  "mcpServers": {
-    "telegram-agent": {
-      "command": "python",
-      "args": ["B:\whatsapp-server\telegram-mcp-server\main.py"],
-      "env": {
-        "TELEGRAM_API_ID": "your_api_id",
-        "TELEGRAM_API_HASH": "your_api_hash"
-      }
-    },
-    "whatsapp-agent": {
-      "command": "python",
-      "args": ["B:\whatsapp-server\whatsapp-mcp-server\main.py"],
-      "env": {
-        "WHATSAPP_API_BASE_URL": "http://localhost:8080/api"
-      }
-    }
-  }
-}
+                          ┌──────────────────────────────────────────────┐
+                          │                  AI AGENTS                   │
+                          │  Claude • Codex • ChatGPT • Hermes • Muse   │
+                          └──────────────────────┬───────────────────────┘
+                                                 │ MCP (stdio / HTTP)
+                                  ┌───────────────▼───────────────────────┐
+                                  │          unified_mcp.py (FastMCP)     │
+                                  │   whatsapp_* tools • telegram_* tools │
+                                  └───────┬───────────────────┬───────────┘
+                                          │                   │
+                          HTTP (localhost:8080)     MTProto (Telethon)
+                                          │                   │
+                    ┌─────────────────────▼─────┐   ┌────────▼──────────────┐
+                    │   Go whatsmeow bridge     │   │  Telegram servers     │
+                    │   QR login • REST • store │   │  DMs • groups • bots  │
+                    └───────────────────────────┘   └───────────────────────┘
 ```
 
 ---
 
-## 🐳 Running with Docker
+## Features
+
+- **Send anything** — text, photos, PDFs, documents, voice notes, polls, reactions, statuses.
+- **Manual forward** — forward any stored message (text or media) to any chat, group, or channel, with WhatsApp's "Forwarded" label. You decide each forward; nothing forwards by itself. (`whatsapp_forward_message` / `POST /api/message/forward`)
+- **Login UI that heals itself** — open `http://localhost:8080` for a live QR code and connection status. If WhatsApp logs out, the bridge starts a fresh QR pairing automatically — no restart, no redeploy.
+- **Every message auto-saved** — incoming messages (and history sync) land in a local SQLite store (`store/messages.db`). Old messages stay searchable and forwardable after re-login.
+- **Groups, channels & communities** — create groups, manage participants, invite links, topics, photos, link/unlink communities, list subgroups, extract contacts.
+- **Moderation** — ban and clean spammers, block contacts, delete messages, mute chats.
+- **Telegram forums** — topics, polls, pin/unpin, edit, react, typing indicators, bot posts.
+- **Media** — download media from either network, upload files, transcribe voice notes, extract PDF text.
+- **Webhooks** — the bridge dispatches real-time events (`incoming_message`, `group_participant_join`, `group_participant_leave`).
+
+---
+
+## Quickstart (Docker — recommended)
 
 ```bash
-# Build and start both Go bridge and Python environment:
+git clone https://github.com/A4anas3/whatsapp-server.git
+cd whatsapp-server
 docker compose up -d --build
-
-# Inspect running logs:
-docker compose logs -f
 ```
 
-The Go bridge will be accessible on `http://localhost:8080`. All session databases (`whatsapp.db` and `telegram/*.session`) are preserved across container restarts inside `./store`.
+Then open **http://localhost:8080** and scan the QR code with WhatsApp (Linked Devices). The bridge stays logged in across restarts; the session lives in `./store` (gitignored, never committed).
+
+For Telegram, copy the example env and fill in your own API credentials from https://my.telegram.org/apps:
+
+```bash
+cp telegram-mcp-server/.env.example telegram-mcp-server/.env
+# edit .env: TELEGRAM_API_ID, TELEGRAM_API_HASH
+```
 
 ---
 
-## 🚀 CI/CD Automated Deployment
+## Manual setup (no Docker)
 
-Every push to `main` executes `.github/workflows/deploy.yml`:
-1. **Compilation Check**: Validates Go 1.24 compilation with SQLite3 headers on Ubuntu runners.
-2. **Syntax Validation**: Verifies Python syntax across `whatsapp-mcp-server`, `telegram-mcp-server`, and `unified_mcp.py`.
-3. **Automated VM Sync**: SSHs into your remote server (Azure VM) and updates the service containers seamlessly.
+**1. WhatsApp bridge (Go 1.26+)**
+
+```bash
+cd whatsapp/bridge
+go build -o whatsapp-bridge main.go
+PORT=8080 ./whatsapp-bridge
+```
+
+**2. Python MCP servers (Python 3.11+)**
+
+```bash
+# WhatsApp tools (uses uv; see whatsapp/server/pyproject.toml)
+cd whatsapp/server
+uv sync
+# Telegram tools
+cd ../../telegram-mcp-server
+pip install -r requirements.txt
+```
+
+**3. Run the unified server**
+
+```bash
+python unified_mcp.py
+```
+
+It speaks MCP over stdio — this is the command every agent below points at.
 
 ---
 
-## 🛡️ Responsible Usage
+## Connect your agent
 
-- **Telegram**: Only monitor and participate in groups where you are an authorized member. Follow Telegram terms of service and avoid aggressive API calling.
-- **WhatsApp**: Uses the WhatsApp Web Multi-Device protocol. Avoid bulk cold messaging to prevent account flagging.
+All setups below point at the same server: `python unified_mcp.py` (use the absolute path on your machine). The bridge must be running on `http://localhost:8080` for the WhatsApp tools; the Telegram tools need your `.env` credentials.
+
+| Agent | Transport | How |
+| --- | --- | --- |
+| Claude Desktop / Claude Code | stdio | `claude_desktop_config.json` or `claude mcp add` |
+| Codex | stdio | `~/.codex/config.toml` |
+| ChatGPT | HTTP (remote MCP) | Expose the server over HTTP, add its URL in Settings → Connectors |
+| Hermes agents / any MCP agent | stdio | Point the framework's MCP client at `unified_mcp.py` |
+| Muse | stdio | Add as a custom MCP server |
+| Custom agent | stdio or REST | MCP SDK, or call the bridge REST API directly |
+
+### Claude (Desktop and Claude Code)
+
+Claude Desktop — add to `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "whatsapp-telegram": {
+      "command": "python",
+      "args": ["/absolute/path/to/whatsapp-server/unified_mcp.py"]
+    }
+  }
+}
+```
+
+Claude Code — one command:
+
+```bash
+claude mcp add whatsapp-telegram -- python /absolute/path/to/whatsapp-server/unified_mcp.py
+```
+
+Restart Claude and the tools appear as `whatsapp_*` and `telegram_*`.
+
+### Codex
+
+Add to `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.whatsapp-telegram]
+command = "python"
+args = ["/absolute/path/to/whatsapp-server/unified_mcp.py"]
+```
+
+Restart Codex. The tools are available in every session.
+
+### ChatGPT (remote MCP over the internet)
+
+ChatGPT connects to **remote** MCP servers over HTTP — it cannot run a local stdio server directly. So expose this server over HTTP first, then add it in ChatGPT:
+
+1. Put a stdio-to-HTTP MCP bridge in front of the server (for example [mcp-proxy](https://github.com/Sparfenyuk/mcp-proxy)) and note the URL it serves, e.g. `http://localhost:8081/sse`.
+2. In ChatGPT, go to **Settings → Connectors** (Plus/Pro) → add an MCP server → paste that URL.
+3. ChatGPT can now call the WhatsApp and Telegram tools from any chat.
+
+Notes:
+- The bridge must be reachable from wherever ChatGPT connects — run the HTTP bridge on a server with a public URL (a VPS, a tunnel, or your own host) and protect it: ChatGPT's connector supports authenticated MCP servers, so put auth in front before exposing it to the internet.
+- If you only need ChatGPT to *act* on WhatsApp/Telegram (rather than browse tools), the bridge REST API on `:8080` works as a Custom GPT Action instead — same endpoints, plain HTTP.
+
+### Hermes agents (and any MCP-compatible agent)
+
+If your agent framework speaks MCP, no special setup is needed — point its MCP client at the unified server over stdio. Example with the MCP Python SDK:
+
+```python
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+
+server_params = StdioServerParameters(
+    command="python",
+    args=["/absolute/path/to/whatsapp-server/unified_mcp.py"],
+)
+
+async with stdio_client(server_params) as (read, write):
+    async with ClientSession(read, write) as session:
+        await session.initialize()
+        tools = await session.list_tools()  # 82 tools, whatsapp_* + telegram_*
+```
+
+The same works from the TypeScript SDK (`@modelcontextprotocol/sdk`) and from frameworks such as LangChain, AutoGen, and Hermes-based agent runtimes.
+
+### Muse
+
+Add this repo as a custom MCP server in Muse: stdio transport, command `python`, args `["/absolute/path/to/whatsapp-server/unified_mcp.py"]`. Muse then gets the full WhatsApp + Telegram toolset in its own sessions.
+
+### Custom agent (REST API, no MCP needed)
+
+Don't want MCP at all? Talk to the Go bridge directly — plain HTTP on `:8080`:
+
+```bash
+# Send a message
+curl -X POST http://localhost:8080/api/send \
+  -H 'Content-Type: application/json' \
+  -d '{"recipient": "919876543210", "message": "Hello from the bridge"}'
+
+# Forward a stored message (manual — you choose source and target)
+curl -X POST http://localhost:8080/api/message/forward \
+  -H 'Content-Type: application/json' \
+  -d '{"source_chat_jid": "120363000000000000@newsletter",
+       "message_id": "A5DA5FE03C13F22643E73C7D55479B3F",
+       "target_jid": "120363000000000000@g.us"}'
+
+# Connection status
+curl http://localhost:8080/api/auth/status
+```
+
+See [Bridge REST API](#bridge-rest-api) for the full endpoint list.
 
 ---
 
-## 📄 License
-MIT
+## Tools
+
+**WhatsApp — 31 tools** (`whatsapp_*`)
+
+| Group | Tools |
+| --- | --- |
+| Messages | `send_message`, `send_file`, `download_media`, `delete_message`, `forward_message`, `react_to_message`, `mark_as_read`, `set_presence`, `post_status`, `transcribe_voice`, `list_messages`, `message_action` |
+| Chats & channels | `list_chats`, `list_channels`, `search_contacts`, `get_status` |
+| Groups & communities | `create_group`, `get_group_info`, `get_group_invite_link`, `update_group_participants`, `extract_group_contacts`, `set_group_name`, `set_group_topic`, `set_group_photo`, `manage_group`, `list_community_subgroups`, `link_group_to_community`, `unlink_group_from_community` |
+| Moderation | `ban_and_clean_spammer`, `block_contact`, `manage_contact` |
+
+**Telegram — 51 tools** (`telegram_*`)
+
+| Group | Tools |
+| --- | --- |
+| Messages | `send_message`, `send_file`, `download_media`, `edit_message`, `delete_message`, `forward_messages`, `react_to_message`, `pin_message`, `unpin_message`, `mark_as_read`, `set_typing`, `create_poll`, `transcribe_voice`, `get_history`, `search_messages`, `cleanup_messages`, `message_action` |
+| Chats & groups | `list_dialogs`, `create_group`, `create_channel`, `get_chat_info`, `get_invite_link`, `manage_participants`, `set_chat_title`, `set_chat_topic`, `set_chat_photo`, `join_channel`, `leave_chat`, `mute_chat`, `unmute_chat`, `manage_chat`, `get_me`, `get_user_profile`, `search_contacts` |
+| Forums | `create_forum_topic`, `edit_forum_topic`, `get_forum_topics` |
+| Bots & moderation | `bot_send_post`, `bot_send_document`, `bot_pin_message`, `interact_with_bot`, `ban_and_clean_spammer`, `block_user`, `unblock_user`, `user_settings`, `get_status` |
+| Files | `get_media_bundle`, `get_media_file`, `extract_pdf_text`, `upload_media_file`, `send_server_file` |
+
+Every tool carries a full description — what it does, when to use it, its arguments, and what it returns — so agents use the right one without guessing.
+
+---
+
+## WhatsApp login UI
+
+The bridge serves its own login page — no separate app needed:
+
+| Route | What it shows |
+| --- | --- |
+| `GET /` | Login & connection-status page (QR code when logged out) |
+| `GET /qr` | Compact QR pairing view |
+| `GET /api/auth/status` | JSON: `connected`, `logged_in`, `phone`, `push_name`, `qr_available`, `state` |
+| `GET /api/auth/qr` | JSON with the live QR code + base64 data URL |
+| `GET /api/auth/qr.png` | The QR code as a PNG |
+| `POST /api/auth/relogin` | Start a fresh QR pairing |
+
+A standalone Python login UI is also included (`whatsapp/server/login_ui.py`) — it polls the status every few seconds and offers a **New QR** button backed by `POST /action/relogin`.
+
+If WhatsApp logs the session out, the bridge starts a fresh QR pairing on its own — scan the new code and you're back, no restart.
+
+---
+
+## Message store
+
+Every incoming WhatsApp message is saved automatically to `store/messages.db` (SQLite) the moment it arrives — text, sender, chat, timestamp, and media metadata (type, filename, hashes, size). History sync saves older messages the same way. A message is skipped only if it has no text *and* no media.
+
+That means:
+- Old messages survive logout, restarts, and container rebuilds (the store is a bind-mounted volume, `./store`).
+- Old messages can be read, searched, and forwarded exactly like new ones.
+- The Python tools read the same store, so agents see the full history.
+
+Telegram sessions live in `store/telegram/` as Telethon `.session` files. `store/` is gitignored — sessions and message history never enter git.
+
+---
+
+## Bridge REST API
+
+Base URL: `http://localhost:8080` (or `$PORT`).
+
+| Endpoint | Method | Purpose |
+| --- | --- | --- |
+| `/` | GET | Login UI (QR + status) |
+| `/qr` | GET | QR pairing view |
+| `/api/auth/status` | GET | Connection status |
+| `/api/auth/qr` | GET | QR code (JSON) |
+| `/api/auth/qr.png` | GET | QR code (PNG) |
+| `/api/auth/relogin` | POST | Start fresh QR pairing |
+| `/api/send` | POST | Send text/media message |
+| `/api/react` | POST | React to a message |
+| `/api/chats` | GET | List chats |
+| `/api/messages` | GET | List stored messages |
+| `/api/channels` | GET | List channels |
+| `/api/download` | GET | Download media |
+| `/api/presence` | POST | Set presence / typing |
+| `/api/mark-read` | POST | Mark messages read |
+| `/api/message/delete` | POST | Delete a message |
+| `/api/message/forward` | POST | Forward a stored message |
+| `/api/group/info` | GET | Group info |
+| `/api/group/create` | POST | Create group |
+| `/api/group/invite-link` | GET | Group invite link |
+| `/api/group/participants` | GET/POST | Group participants |
+| `/api/group/photo` | POST | Set group photo |
+| `/api/group/topic` | POST | Set group topic |
+| `/api/group/name` | POST | Set group name |
+| `/api/user/block` | POST | Block a user |
+| `/api/community/link` | POST | Link group to community |
+| `/api/community/unlink` | POST | Unlink group from community |
+| `/api/community/subgroups` | GET | List community subgroups |
+| `/api/webhook/config` | GET/POST | Real-time event webhooks |
+
+---
+
+## Configuration
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `8080` | Bridge HTTP port |
+| `QR_MODE` | `http` | QR delivery mode for the bridge |
+| `WHATSAPP_BRIDGE_URL` / `WHATSAPP_API_BASE_URL` | `http://localhost:8080` | Bridge URL for the Python tools |
+| `TELEGRAM_API_ID` | — | Telegram API id from https://my.telegram.org/apps |
+| `TELEGRAM_API_HASH` | — | Telegram API hash from https://my.telegram.org/apps |
+| `TELEGRAM_SESSION_DIR` | `store/telegram` | Where Telethon sessions live |
+| `TELEGRAM_SESSION_NAME` | `telegram_session` | Primary session name |
+| `TELEGRAM_SESSION_STRING` | — | Optional string session (no session file) |
+| `TELEGRAM_MESSAGE_RETENTION_DAYS` | — | How long Telegram history is kept |
+| `TELEGRAM_BOT_TOKEN` | — | Optional bot token |
+| `LOGIN_UI_PORT` | `8766` | Port for the standalone login UI |
+| `GROQ_API_KEY` | — | Optional, for voice transcription |
+
+Put Telegram credentials in `telegram-mcp-server/.env` (copy `.env.example`). Never commit `.env` or anything under `store/`.
+
+---
+
+## Deployment
+
+`docker-compose.yml` runs the bridge as `whatsapp-server` on `:8080` with `./store` persisted. GitHub Actions (`.github/workflows/deploy.yml`) builds the image and deploys it to a server over SSH — set `SERVER_HOST` and `SERVER_SSH_KEY` in the repo secrets.
+
+```bash
+docker compose up -d --build   # build + start
+docker compose logs -f          # watch the bridge
+docker compose down             # stop (store/ is kept)
+```
+
+---
+
+## Security & privacy
+
+- **Your sessions stay yours.** WhatsApp and Telegram sessions live only in `./store` on your machine. Nothing in this repo phones home, and no credentials are in git — `.env`, `store/`, `*.db`, and `*.session` are all gitignored.
+- **Secrets go in environment variables**, never in code or commits.
+- **Forwarding is manual.** No message is ever forwarded automatically — every forward is an explicit tool call with a source and a target you choose.
+- **The bridge listens on localhost by default.** If you expose `:8080` or the MCP HTTP bridge to the internet (for ChatGPT or remote agents), put authentication in front of it first.
+
+---
+
+## Contributing
+
+Issues and pull requests are welcome. Please keep changes additive — this repo is used in production, so don't break existing endpoints or tools. Run `gofmt` on Go changes and `py_compile` on Python changes before opening a PR.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
