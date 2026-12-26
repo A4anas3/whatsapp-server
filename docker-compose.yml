@@ -1,0 +1,15 @@
+services:
+  messaging-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: whatsapp-server
+    restart: unless-stopped
+    environment:
+      - PORT=8080
+      - QR_MODE=http
+      - TELEGRAM_SESSION_DIR=/app/store/telegram
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./store:/app/store

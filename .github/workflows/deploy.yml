@@ -1,0 +1,86 @@
+name: CI/CD Pipeline - Unified Messaging Server
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    name: Build & Test Services
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache-dependency-path: whatsapp/bridge/go.sum
+
+      - name: Install SQLite3 development headers
+        run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
+
+      - name: Verify Go WhatsApp Bridge Build
+        run: |
+          cd whatsapp/bridge
+          CGO_ENABLED=1 go build -v -o /dev/null main.go
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Validate WhatsApp MCP Python Syntax
+        run: |
+          cd whatsapp/server
+          python -m py_compile whatsapp.py main.py audio.py
+
+      - name: Validate Telegram MCP Python Syntax
+        run: |
+          cd telegram-mcp-server
+          python -m py_compile config.py telegram_client.py tools/messaging.py tools/dialogs.py tools/groups.py tools/contacts.py main.py
+          cd ..
+          python -m py_compile unified_mcp.py
+
+  deploy:
+    name: Deploy to Azure Server
+    needs: build-and-test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      SERVER_HOST: ${{ secrets.SERVER_HOST || secrets.SERVER_TAILSCALE_IP }}
+      SERVER_USER: ${{ secrets.SERVER_USER || 'azureuser' }}
+      SERVER_SSH_KEY: ${{ secrets.SSH_KEY || secrets.SERVER_SSH_KEY }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Deploy to Server via SSH
+        if: env.SERVER_HOST != '' && env.SERVER_SSH_KEY != ''
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ env.SERVER_HOST }}
+          username: ${{ env.SERVER_USER }}
+          key: ${{ env.SERVER_SSH_KEY }}
+          script: |
+            mkdir -p ~/whatsapp-server
+            cd ~/whatsapp-server
+            if [ ! -d ".git" ]; then
+              git init
+              git remote add origin https://github.com/A4anas3/whatsapp-server.git
+            else
+              git remote set-url origin https://github.com/A4anas3/whatsapp-server.git
+            fi
+            git fetch origin main
+            git checkout -B main origin/main
+            git reset --hard origin/main
+            docker compose build
+            docker compose up -d
+            docker compose ps
+            echo "Waiting for health check..."
+            sleep 3
+            curl -s http://localhost:8080/api/auth/status || true
